@@ -1525,6 +1525,7 @@ const BEAM_TOOLS = [
 const CONN_TOOLS = [
   {key:"weld", nm:"Weld Design", sub:"Fillet Weld Strength (AISC J2)", icon:"i-weld", open:"openWeldCalc"},
   {key:"bolt", nm:"Bolt Design", sub:"Shear, Tension & Bearing (AISC J3)", icon:"i-bolt", open:"openBoltCalc"},
+  {key:"anchor", nm:"Concrete Anchorage", sub:"Hilti Mechanical & Adhesive (ACI 318 Ch. 17)", icon:"i-anchor", open:"openAnchorCalc"},
 ];
 
 /* Retaining-wall design tools shown in the "Retaining Walls" section on the home screen. */
@@ -1550,7 +1551,8 @@ const ICONS = {
   "i-column":'<svg viewBox="0 0 48 48" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="24" y1="4" x2="24" y2="14"/><line x1="20" y1="10" x2="24" y2="14"/><line x1="28" y1="10" x2="24" y2="14"/><line x1="24" y1="14" x2="24" y2="38" stroke-width="5"/><line x1="12" y1="40" x2="36" y2="40"/><line x1="14" y1="40" x2="10" y2="45"/><line x1="22" y1="40" x2="18" y2="45"/><line x1="30" y1="40" x2="26" y2="45"/><line x1="38" y1="40" x2="34" y2="45"/></svg>',
   "i-weld":'<svg viewBox="0 0 48 48" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 14h16v8H8z"/><path d="M24 22h16v8H24z"/><path d="M24 14l6 8h-6z" fill="currentColor" stroke="none"/></svg>',
   "i-spw":'<svg viewBox="0 0 48 48" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="30" y1="5" x2="30" y2="43" stroke-width="4.5"/><path d="M8 13h17M21 10l4 3-4 3"/><path d="M14 24h11M21 21l4 3-4 3"/><path d="M20 35h5M21 32l4 3-4 3" /><path d="M34 26h10" stroke-width="2"/></svg>',
-  "i-bolt":'<svg viewBox="0 0 48 48" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="14" width="32" height="20"/><circle cx="18" cy="24" r="3.5"/><circle cx="30" cy="24" r="3.5"/></svg>',
+  "i-anchor":'<svg viewBox="0 0 48 48" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20h38v23H5z"/><path d="M15 15h18"/><path d="M24 7v27"/><path d="M20 30l4 5 4-5"/><path d="M10 27l-2 4M37 26l-2 4M12 38l-2 3M38 37l-2 3"/></svg>',
+"i-bolt":'<svg viewBox="0 0 48 48" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="14" width="32" height="20"/><circle cx="18" cy="24" r="3.5"/><circle cx="30" cy="24" r="3.5"/></svg>',
 };
 
 let state = {view:"home", cat:null, sub:null, member:null, filters:{}, search:"", filtersOpen:false, sortCol:null, sortDir:null, beamTool:null, beamCalc:null, weldCalc:null, boltCalc:null, columnCalc:null};
@@ -1572,6 +1574,7 @@ function render(){
   if(state.view==="beamcalc") return renderBeamCalc();
   if(state.view==="weldcalc") return renderWeldCalc();
   if(state.view==="boltcalc") return renderBoltCalc();
+  if(state.view==="anchorcalc") return renderAnchorCalc();
   if(state.view==="columncalc") return renderColumnCalc();
   if(state.view==="spwcalc") return renderSpwCalc();
 }
@@ -3189,6 +3192,7 @@ function openWeldCalc(){
 function setConnMethod(val){
   if(state.view==="weldcalc") state.weldCalc.method = val;
   else if(state.view==="boltcalc") state.boltCalc.method = val;
+  else if(state.view==="anchorcalc") state.anchorCalc.method = val;
   else if(state.view==="columncalc"){
     const cc = state.columnCalc, f = COL_FACTOR_DEFAULTS[val];
     cc.method = val; cc.dlFactor = f.dl; cc.slFactor = f.sl; cc.llFactor = f.ll;
@@ -3203,7 +3207,7 @@ function setConnMethod(val){
   document.querySelectorAll(".conn-method-toggle .pill").forEach(p=>{
     p.classList.toggle("active", p.dataset.val===val);
   });
-  if(state.view==="weldcalc") updateWeldResults(); else if(state.view==="columncalc") updateColumnResults(); else if(state.view==="beamcalc") refreshResults(); else updateBoltResults();
+  if(state.view==="weldcalc") updateWeldResults(); else if(state.view==="columncalc") updateColumnResults(); else if(state.view==="beamcalc") refreshResults(); else if(state.view==="anchorcalc") updateAnchorResults(); else updateBoltResults();
 }
 
 const WELD_SIZES = [
@@ -3631,6 +3635,698 @@ function updateBoltResults(){
     ${govDc?`<div class="load-total">Factor of safety = available strength / applied load = ${(govDc[0]>0?1/govDc[0]:Infinity).toFixed(2)} (governed by ${govDc[1]}).</div>`:''}
     <div class="load-total">Bolt area A<sub>b</sub> = ${Ab.toFixed(3)} in². F<sub>nv</sub> = ${Fnv} ksi, F<sub>nt</sub> = ${Fnt} ksi (Table J3.2). ${methodLabel}.</div>
     <div class="load-total line2">Formulas — Shear: R<sub>n</sub> = F<sub>nv</sub>·A<sub>b</sub> per shear plane. Tension: R<sub>n</sub> = F<sub>nt</sub>·A<sub>b</sub>.${pull?' Pull-through (§J4.2): R<sub>n</sub> = 0.60F<sub>y</sub>A<sub>v</sub> (φ = 1.00, Ω = 1.50) or 0.60F<sub>u</sub>A<sub>v</sub> (φ = 0.75, Ω = 2.00), A<sub>v</sub> = πD·t.':''}${hasBearing?' Bearing: R<sub>n</sub> = min(1.2L<sub>c</sub>tF<sub>u</sub>, 2.4dtF<sub>u</sub>) (§J3.10).':''}</div>`;
+}
+
+/* ==========================================================================
+   Concrete Anchorage — Hilti post-installed anchors in concrete.
+   Design per ACI 318-19 Chapter 17 with product data copied from the ICC-ES
+   evaluation reports listed in ANC_PRODUCTS. Scope: normal-weight concrete,
+   Condition B (no supplementary reinforcement), non-seismic, loads applied
+   concentrically to a rectangular anchor group (no eccentricity or moment).
+   ========================================================================== */
+
+/* KB-TZ2 carbon steel, ESR-4266 Tables 1, 3, 4, 6 (hammer or core drilled).
+   [dia, da, hef, hnom, hmin, cac, cmin, s@cmin, smin, c@smin, Nsa, Vsa, VsaEq, kuncr, kcr,
+    Np,uncr, Np,cr, Np,eq, n_uncr, n_cr, category, kcp, Tinst(ft-lb), hole depth ho]  — null pullout = N/A */
+const KBTZ2_ROWS = [
+ ["1/4",0.25,1.5,1.75,3.25,  4,    1.5,1.5,  1.5,1.5,   2920, 1345, 1345, 24,17, 2100,625,625,    0.20,0.39, 3,1, 4,   2],
+ ["3/8",0.375,1.5,1.875,3.25,5,    5,8,      5,8,       6490, 3225, 3225, 24,21, null,null,null,  0.22,0.50, 1,1, 30,  2],
+ ["3/8",0.375,2,2.5,4,       4.375,2.5,6,    2.25,3.5,  6490, 3385, 3385, 24,21, null,null,null,  0.24,0.46, 1,1, 30,  2.75],
+ ["3/8",0.375,2.5,3,5,       5.5,  2.5,5,    2,4,       6490, 3385, 3385, 24,17, 4180,null,null,  0.35,0.28, 1,2, 30,  3.25],
+ ["1/2",0.5,1.5,2,3.5,       8,    8,12,     12,8,      11240,5535, 5535, 27,24, null,null,null,  0.50,0.47, 1,1, 50,  2.25],
+ ["1/2",0.5,2,2.5,4,         5.5,  2.75,5.5, 3.5,10,    11240,5535, 5535, 27,21, null,null,null,  0.42,0.50, 1,1, 50,  2.75],
+ ["1/2",0.5,2.5,3,5,         6.75, 2.75,9.75,3,8,       11240,6875, 6875, 24,21, null,null,null,  0.29,0.48, 1,2, 50,  3.25],
+ ["1/2",0.5,3.25,3.75,5.5,   10,   2.25,5.25,2,4.75,    11240,6875, 6875, 24,17, null,null,null,  0.35,0.40, 1,2, 50,  4.25],
+ ["5/8",0.625,2.75,3.25,5,   10,   4.5,6.5,  4.5,5.5,   17535,10255,10255,24,21, 5380,null,null,  0.50,0.50, 1,2, 40,  3.75],
+ ["5/8",0.625,3.25,3.75,5.5, 11.5, 3.5,5.5,  2.75,7,    17535,10255,10255,24,21, null,null,null,  0.48,0.47, 1,2, 40,  4.25],
+ ["5/8",0.625,4,4.5,6,       8.75, 2.75,7.25,2.25,4.25, 17535,10255,10255,24,17, 8995,null,null,  0.50,0.50, 1,2, 40,  4.75],
+ ["3/4",0.75,3.25,4,5.5,     12,   5,10,     4.5,6,     25335,13805,13805,27,21, null,null,null,  0.35,0.36, 1,2, 110, 4.25],
+ ["3/4",0.75,3.75,4.5,6,     10,   4,5.75,   3.75,7.25, 25335,13805,13805,27,21, null,null,null,  0.31,0.42, 1,2, 110, 4.75],
+ ["3/4",0.75,4.75,5.5,8,     9,    3.5,5.5,  3.75,4.75, 25335,13805,13805,24,21, null,8835,8700,  0.39,0.29, 1,2, 110, 5.75],
+ ["1",  1.0,4,4.625,8,       11,   8,8,      8,8,       41365,18795,13805,27,21, null,null,null,  null,null, 1,2, 185, 5],
+ ["1",  1.0,5.75,6.375,10,   16,   3,6.75,   4.75,3.75, 41365,22825,13805,24,21, null,11810,11810,0.38,0.50, 1,2, 185, 6.75],
+];
+
+/* KH-EZ carbon steel screw anchor, ESR-3027 Tables 1 and 3. Brittle steel.
+   [dia, da, hef, hnom, hmin, cac, cmin, s@cmin, smin, c@smin, Nsa, Vsa, VsaEq, kuncr, kcr,
+    Np,uncr, Np,cr, Np,eq, n (f'c exponent), category, phi_c,N, kcp, le, hole depth ho, max torque] */
+const KHEZ_ROWS = [
+ ["1/4",0.25,1.18,1.625,3.25, 2.00,1.5,3, 1.5,2.00,  5660, 1550, 1395, 24,17, 1305,665,535,   0.3, 3,0.45, 1, 1.18, 2,     18],
+ ["1/4",0.25,1.92,2.5,4.125,  2.78,1.5,3, 1.5,2.78,  5660, 1550, 1395, 24,17, 2350,1165,1165, 0.5, 1,0.65, 1, 1.92, 2.875, 18],
+ ["3/8",0.375,1.11,1.625,3.25,2.63,1.5,3, 2.25,2.63, 9200, 3670, 3670, 24,17, null,725,725,   0.5, 1,0.65, 1, 1.11, 1.875, 19],
+ ["3/8",0.375,1.54,2.125,3.67,2.75,1.5,3, 2.25,2.75, 9200, 3670, 3670, 24,17, null,null,null, 0.5, 1,0.65, 1, 1.54, 2.375, 40],
+ ["3/8",0.375,1.86,2.5,4,     2.92,1.5,3, 2.25,2.92, 10335,5185, 3110, 24,17, null,null,null, 0.5, 1,0.65, 1, 1.86, 2.75,  40],
+ ["3/8",0.375,2.50,3.25,4.75, 3.75,1.5,3, 2.25,3.75, 10335,5185, 3110, 24,17, null,null,null, 0.5, 1,0.65, 2, 2.50, 3.5,   40],
+ ["3/8",0.375,3.55,4.5,7.75,  14.2,1.5,3, 2.25,14.2, 10335,5185, 3110, 24,17, null,null,null, 0.5, 1,0.65, 2, 3,    4.75,  40],
+ ["1/2",0.5,1.52,2.25,4.5,    2.75,1.75,3,3,2.75,    18120,9245, 5545, 27,17, null,null,null, 0.5, 1,0.65, 1, 1.52, 2.625, 45],
+ ["1/2",0.5,2.16,3,4.75,      3.75,1.75,3,3,3.75,    18120,9245, 5545, 27,17, null,null,null, 0.5, 1,0.65, 1, 2.16, 3.375, 45],
+ ["1/2",0.5,3.22,4.25,6.75,   5.25,1.75,3,3,5.25,    18120,9245, 5545, 27,17, null,null,null, 0.5, 1,0.65, 2, 3.22, 4.625, 45],
+ ["1/2",0.5,4.28,5.5,8.75,    17.1,1.75,3,3,17.1,    18120,9245, 5545, 24,17, null,null,null, 0.5, 1,0.65, 2, 4,    5.875, 50],
+ ["5/8",0.625,2.39,3.25,5,    3.63,1.75,4,3,3.63,    24210,11220,6735, 27,17, null,null,null, 0.5, 1,0.65, 1, 2.39, 3.625, 85],
+ ["5/8",0.625,3.03,4,6,       4.57,1.75,4,3,4.57,    24210,11220,6735, 27,17, null,null,null, 0.5, 1,0.65, 2, 3.03, 4.375, 85],
+ ["5/8",0.625,3.88,5,7,       5.82,1.75,4,3,5.82,    24210,11220,6735, 27,17, null,null,null, 0.5, 1,0.65, 2, 3.88, 5.375, 85],
+ ["5/8",0.625,4.73,6,9.5,     18.9,1.75,4,3,18.9,    24210,11220,6735, 24,17, null,null,null, 0.5, 2,0.55, 2, 4.73, 6.375, 85],
+ ["3/4",0.75,2.92,4,6,        4.41,1.75,4,3,4.41,    32015,16660,11555,27,17, null,null,null, 0.5, 1,0.65, 2, 2.92, 4.375, 95],
+ ["3/4",0.75,3.77,5,7,        5.69,1.75,4,3,5.69,    32015,16660,11555,27,17, null,null,null, 0.5, 1,0.65, 2, 3.77, 5.375, 95],
+ ["3/4",0.75,4.84,6.25,8.125, 7.28,1.75,4,3,7.28,    32015,16660,11555,27,17, null,null,null, 0.5, 1,0.65, 2, 4.84, 6.625, 95],
+ ["3/4",0.75,5.69,7.25,11.5,  22.8,1.75,4,3,22.8,    32015,16660,11555,24,17, null,null,null, 0.5, 1,0.65, 2, 5.69, 7.625, 95],
+];
+
+/* HDI-TZ and HDI-P TZ drop-in anchors, ESR-4236 Tables 1, 2 and 4. Brittle anchor body (phi 0.65 / 0.60);
+   the ASTM A36 threaded insert (Table 4, phi 0.75 / 0.65) is checked too and the lower governs.
+   geo = permitted {h: min member thickness, c: min edge, s: min spacing} combinations. Pullout exponent 0.35. */
+const HDI_ROWS = [
+ {prod:"hdip", d:"1/4", da:0.561, hef:0.75, hnom:0.75, bit:0.5625, cac:6.5, geo:[{h:2.5,c:6,s:8},{h:4,c:2.5,s:3}],
+  Nsa:2000, Vsa:975, kuncr:24, kcr:17, NpCr:470, phiCN:0.40, phiCV:0.45, kcp:1, rodN:1845, rodV:1105, Tmax:4.2},
+ {prod:"hdip", d:"3/8", da:0.561, hef:0.75, hnom:0.75, bit:0.5625, cac:6.5, geo:[{h:2.5,c:6,s:8},{h:4,c:2.5,s:3}],
+  Nsa:6250, Vsa:975, kuncr:24, kcr:17, NpCr:470, phiCN:0.40, phiCV:0.45, kcp:1, rodN:4495, rodV:2695, Tmax:5.0},
+ {prod:"hdip", d:"1/2", da:0.625, hef:1, hnom:1, bit:0.625, cac:4, geo:[{h:4,c:2.5,s:3}],
+  Nsa:6335, Vsa:3800, kuncr:24, kcr:21, NpCr:910, phiCN:0.40, phiCV:0.45, kcp:1, rodN:8230, rodV:4940, Tmax:10.4},
+ {prod:"hdi", d:"3/8", da:0.561, hef:1.42, hnom:1.5625, bit:0.5625, cac:5.5, geo:[{h:3.25,c:3,s:6}],
+  Nsa:5770, Vsa:3465, kuncr:24, kcr:21, NpCr:null, phiCN:0.40, phiCV:0.45, kcp:1, rodN:4495, rodV:2695, Tmax:5.0},
+ {prod:"hdi", d:"1/2", da:0.625, hef:1.65, hnom:2, bit:0.625, cac:6.5, geo:[{h:4,c:6,s:7}],
+  Nsa:5985, Vsa:3590, kuncr:27, kcr:24, NpCr:null, phiCN:0.65, phiCV:0.70, kcp:1, rodN:8230, rodV:4940, Tmax:10.4},
+ {prod:"hdi", d:"5/8", da:0.844, hef:3, hnom:3.25, bit:0.84375, cac:12, geo:[{h:6,c:8,s:9}],
+  Nsa:12255, Vsa:7350, kuncr:24, kcr:21, NpCr:null, phiCN:0.65, phiCV:0.70, kcp:2, rodN:13110, rodV:7865, Tmax:20.8},
+];
+
+/* Threaded rod for the adhesive anchors. Rod diameters, Hilti drill bit sizes (MPII, ESR-4868 Fig. 7)
+   and steel strengths (ESR-4868 Table 11 = ESR-3814 Table 6A, identical values, lb). */
+const ANC_ROD_DIAS = ["3/8","1/2","5/8","3/4","7/8","1","1-1/4"];
+const ANC_ROD_D    = [0.375,0.5,0.625,0.75,0.875,1,1.25];
+const ANC_ROD_BIT  = [0.4375,0.5625,0.75,0.875,1,1.125,1.375];
+const ANC_RODS = {
+  f1554_36: {nm:"ASTM F1554 Gr. 36", phiN:0.75, phiV:0.65,
+    N:[4495,8230,13110,19400,26780,35130,56210], V:[2695,4940,7865,11640,16070,21080,33725]},
+  f1554_55: {nm:"ASTM F1554 Gr. 55", phiN:0.75, phiV:0.65,
+    N:[5815,10645,16950,25090,34630,45430,72685], V:[3490,6385,10170,15055,20780,27260,43610]},
+  a193_b7:  {nm:"ASTM A193 B7", phiN:0.75, phiV:0.65,
+    N:[9685,17735,28250,41810,57710,75710,121135], V:[5810,10640,16950,25085,34625,45425,72680]},
+  f1554_105:{nm:"ASTM F1554 Gr. 105", phiN:0.75, phiV:0.65,
+    N:[9685,17740,28250,41815,57715,75715,121135], V:[5810,10645,16950,25090,34630,45430,72680]},
+  f593:     {nm:"ASTM F593 CW stainless", phiN:0.65, phiV:0.60,
+    N:[7750,14190,22600,28435,39245,51485,null], V:[4650,8515,13560,17060,23545,30890,null]},
+};
+
+/* Adhesive bond data for threaded rod in hammer-drilled holes (carbide or Hilti hollow drill bit).
+   HIT-HY 200 V3: ESR-4868 Tables 12, 15, 16.  HIT-RE 500 V3: ESR-3814 Tables 7, 11.
+   tau in psi at f'c = 2,500 psi; nCr/nUncr = exponent of the (f'c/2,500) increase (f'c up to 8,000 psi). */
+const ANC_ADH = {
+  hy200: {
+    hefMin:[2.375,2.75,3.125,3.5,3.5,4,5], hefMax:[7.5,10,12.5,15,17.5,20,25],
+    smin:[1.875,2.5,3.125,3.75,4.375,5,6.25], cmin:[1.75,1.75,2,2.125,2.25,2.75,3.125],
+    kcr:17, kuncr:24, nCr:0.1, nUncr:0.1, Tinst:[15,30,60,100,125,150,200],
+    cond:{
+      dry:{phi:0.65, cat:1, tau:{
+        A:{cr:[1045,1135,1170,1260,1290,1325,1380], uncr:[2220,2220,2220,2220,2220,2220,2220]},
+        B:{cr:[1045,1135,1170,1260,1290,1325,1380], uncr:[2220,2220,2220,2220,2220,2220,2220]},
+        C:{cr:[855,930,960,1035,1055,1085,1130],    uncr:[1820,1820,1820,1820,1820,1820,1820]}}},
+      wf:{phi:0.45, cat:3, tau:{
+        A:{cr:[825,875,865,910,890,885,840], uncr:[1755,1710,1645,1600,1535,1490,1355]},
+        B:{cr:[825,875,865,910,890,885,840], uncr:[1755,1710,1645,1600,1535,1490,1355]},
+        C:{cr:[675,715,710,745,730,730,690], uncr:[1440,1405,1350,1310,1260,1220,1110]}}},
+    }},
+  re500: {
+    hefMin:[2.375,2.75,3.125,3.5,3.5,4,5], hefMax:[7.5,10,12.5,15,17.5,20,25],
+    smin:[1.875,2.5,3.125,3.75,4.375,5,6.25], cmin:[1.75,1.75,1.75,1.75,1.75,1.75,1.75],
+    kcr:17, kuncr:24, nCr:0.15, nUncr:0.25, Tinst:[15,30,60,100,125,150,200],
+    cond:{
+      dry:{phi:0.65, cat:1, tau:{
+        A:{cr:[1540,1550,1520,1490,1405,1365,1305], uncr:[2380,2300,2210,2130,2040,1960,1790]},
+        B:{cr:[880,870,870,860,860,850,810],        uncr:[1640,1590,1530,1470,1410,1350,1240]}}},
+      wf:{phi:0.45, cat:3, tau:{
+        A:{cr:[1160,1170,1145,1150,1080,1050,1025], uncr:[1760,1700,1660,1600,1550,1500,1400]},
+        B:{cr:[650,650,650,650,650,650,640],        uncr:[1210,1170,1140,1110,1070,1040,970]}}},
+      uw:{phi:0.45, cat:3, tau:{
+        A:{cr:[1015,1025,1030,1010,975,965,945], uncr:[1530,1500,1470,1430,1400,1370,1300]},
+        B:{cr:[570,570,580,580,590,590,590],     uncr:[1060,1030,1010,990,960,940,900]}}},
+    }},
+};
+const ANC_TEMPS = {
+  A:"Range A — max. 130°F short-term / 110°F long-term",
+  B:"Range B — max. 176°F short-term / 110°F long-term",
+  C:"Range C — max. 248°F short-term / 162°F long-term",
+};
+const ANC_CONDS = {dry:"Dry or water-saturated concrete", wf:"Water-filled hole", uw:"Submerged (installed underwater)"};
+
+const ANC_PRODUCTS = {
+  kbtz2:{nm:"KB-TZ2 wedge anchor",        kind:"mech", esr:"ICC-ES ESR-4266 (reissued Dec 2025, revised Oct 2026)"},
+  khez: {nm:"KH-EZ screw anchor",         kind:"mech", esr:"ICC-ES ESR-3027 (reissued Dec 2025, revised Oct 2026)"},
+  hdi:  {nm:"HDI-TZ drop-in anchor",      kind:"mech", esr:"ICC-ES ESR-4236 (reissued Jul 2025, revised Oct 2026)"},
+  hdip: {nm:"HDI-P TZ drop-in anchor (shallow)", kind:"mech", esr:"ICC-ES ESR-4236 (reissued Jul 2025, revised Oct 2026)"},
+  hy200:{nm:"HIT-HY 200 V3 adhesive + threaded rod", kind:"adh", esr:"ICC-ES ESR-4868 (reissued Nov 2026)"},
+  re500:{nm:"HIT-RE 500 V3 epoxy + threaded rod",    kind:"adh", esr:"ICC-ES ESR-3814 (reissued Jan 2025, revised Nov 2026)"},
+};
+
+/* Mechanical anchor rows in one common shape. */
+const ANC_MECH = (()=>{
+  const out = {kbtz2:[], khez:[], hdi:[], hdip:[]};
+  KBTZ2_ROWS.forEach(r=>out.kbtz2.push({d:r[0], da:r[1], hef:r[2], hnom:r[3], hmin:r[4], cac:r[5],
+    geo:{cmin:r[6], sAtCmin:r[7], smin:r[8], cAtSmin:r[9]}, Nsa:r[10], Vsa:r[11], kuncr:r[13], kcr:r[14],
+    NpUncr:r[15], NpCr:r[16], nUncr:r[18], nCr:r[19], phiCN:r[20]===3?0.45:0.65, phiCV:0.70, kcp:r[21],
+    le:r[2], torque:`${r[22]} ft-lb installation torque`, bit:r[1], ho:r[23], phiSaN:0.75, phiSaV:0.65, cat:r[20]}));
+  KHEZ_ROWS.forEach(r=>out.khez.push({d:r[0], da:r[1], hef:r[2], hnom:r[3], hmin:r[4], cac:r[5],
+    geo:{cmin:r[6], sAtCmin:r[7], smin:r[8], cAtSmin:r[9]}, Nsa:r[10], Vsa:r[11], kuncr:r[13], kcr:r[14],
+    NpUncr:r[15], NpCr:r[16], nUncr:r[18], nCr:r[18], phiCN:r[20], phiCV:0.70, kcp:r[21], le:r[22],
+    torque:`${r[24]} ft-lb max. installation torque`, bit:r[1], ho:r[23], phiSaN:0.65, phiSaV:0.60, cat:r[19]}));
+  HDI_ROWS.forEach(r=>out[r.prod].push({d:r.d, da:r.da, hef:r.hef, hnom:r.hnom, hmin:Math.min(...r.geo.map(g=>g.h)), cac:r.cac,
+    geo:r.geo, Nsa:r.Nsa, Vsa:r.Vsa, kuncr:r.kuncr, kcr:r.kcr, NpUncr:null, NpCr:r.NpCr, nUncr:0.35, nCr:0.35,
+    phiCN:r.phiCN, phiCV:r.phiCV, kcp:r.kcp, le:r.hef, torque:`${r.Tmax} ft-lb max. torque on the threaded insert`,
+    bit:r.bit, ho:r.hnom, phiSaN:0.65, phiSaV:0.60, rodN:r.rodN, rodV:r.rodV, cat:1}));
+  return out;
+})();
+
+/* Inches → fractional string (1/16 resolution), e.g. 2.375 → 2-3/8" */
+function ancIn(x){
+  if(!isFinite(x)) return "—";
+  const w = Math.floor(x+1e-6), r = Math.round((x-w)*16);
+  if(r===16) return `${w+1}"`;
+  if(Math.abs((x-w)*16-r)>0.02) return `${(+x.toFixed(2))}"`;
+  if(r===0) return `${w}"`;
+  let num=r, den=16; while(num%2===0){num/=2; den/=2;}
+  return w ? `${w}-${num}/${den}"` : `${num}/${den}"`;
+}
+const ancKip = lb => (lb/1000).toFixed(2);
+
+/* Spacing / edge-distance check for a mechanical row. c = least edge distance, s = least spacing. */
+function ancMechGeo(row, c, s, h, nA){
+  if(Array.isArray(row.geo)){
+    const ok = row.geo.some(g=> h>=g.h-1e-9 && c>=g.c-1e-9 && (nA<2 || s>=g.s-1e-9));
+    if(ok) return null;
+    return `needs ${row.geo.map(g=>`h ≥ ${ancIn(g.h)}, c ≥ ${ancIn(g.c)}${nA>1?`, s ≥ ${ancIn(g.s)}`:''}`).join(" or ")}`;
+  }
+  if(h < row.hmin-1e-9) return `member thickness must be at least ${ancIn(row.hmin)}`;
+  const g = row.geo;
+  if(c < g.cmin-1e-9) return `edge distance must be at least ${ancIn(g.cmin)}`;
+  if(nA<2) return null;
+  let sReq;
+  if(c >= g.cAtSmin || g.cAtSmin<=g.cmin) sReq = g.smin;
+  else sReq = g.sAtCmin + (g.smin-g.sAtCmin)*(c-g.cmin)/(g.cAtSmin-g.cmin);
+  if(s < sReq-1e-9) return `spacing must be at least ${ancIn(Math.ceil(sReq*8)/8)} at this edge distance`;
+  return null;
+}
+
+/* Build the design parameters for one anchor choice. opts: {rod, cond, temp, hef, cracked, fc} */
+function ancConfig(prodKey, dia, hefOrIdx, o){
+  const P = ANC_PRODUCTS[prodKey];
+  const fcN = Math.min(Math.max(o.fc,0), 8000);
+  if(P.kind==="mech"){
+    const row = ANC_MECH[prodKey][hefOrIdx];
+    if(!row) return null;
+    const Np = o.cracked ? row.NpCr : row.NpUncr;
+    const nExp = o.cracked ? row.nCr : row.nUncr;
+    let steelN = {Rn:row.Nsa, phi:row.phiSaN, src:"anchor"}, steelV = {Rn:row.Vsa, phi:row.phiSaV, src:"anchor"};
+    if(row.rodN){
+      if(0.75*row.rodN < steelN.phi*steelN.Rn) steelN = {Rn:row.rodN, phi:0.75, src:"A36 threaded insert"};
+      if(0.65*row.rodV < steelV.phi*steelV.Rn) steelV = {Rn:row.rodV, phi:0.65, src:"A36 threaded insert"};
+    }
+    return {prod:prodKey, kind:"mech", row, dia:row.d, da:row.da, hef:row.hef, hnom:row.hnom,
+      kc: o.cracked ? row.kcr : row.kuncr, cac:row.cac, phiCN:row.phiCN, phiCV:row.phiCV, kcp:row.kcp, le:row.le,
+      Np: Np!=null ? Np*Math.pow(fcN/2500, nExp||0) : null, NpTab:Np, nExp,
+      steelN, steelV, bit:row.bit, ho:row.ho, torque:row.torque, hmin:row.hmin,
+      geoErr:(c,s,h,nA)=>ancMechGeo(row,c,s,h,nA)};
+  }
+  const A = ANC_ADH[prodKey], i = ANC_ROD_DIAS.indexOf(dia), rod = ANC_RODS[o.rod];
+  if(i<0 || !rod || rod.N[i]==null) return null;
+  const C = A.cond[o.cond]; if(!C || !C.tau[o.temp]) return null;
+  const hef = hefOrIdx, d = ANC_ROD_D[i], bit = ANC_ROD_BIT[i];
+  const fcB = Math.min(Math.max(o.fc,2500), 8000);
+  const tauCr = C.tau[o.temp].cr[i]*Math.pow(fcB/2500, A.nCr);
+  const tauUncr = C.tau[o.temp].uncr[i]*Math.pow(fcB/2500, A.nUncr);
+  const hmin = i<2 ? hef+1.25 : hef+2*bit;
+  return {prod:prodKey, kind:"adh", dia, da:d, hef, hnom:hef, kc: o.cracked ? A.kcr : A.kuncr, kuncr:A.kuncr,
+    phiCN: Math.min(0.65, C.phi), phiCV:0.70, kcp: hef>=2.5 ? 2 : 1, le: Math.min(hef, 8*d),
+    tau: o.cracked ? tauCr : tauUncr, tauUncr, phiBond:C.phi, cat:C.cat,
+    steelN:{Rn:rod.N[i], phi:rod.phiN, src:rod.nm}, steelV:{Rn:rod.V[i], phi:rod.phiV, src:rod.nm},
+    bit, ho:hef, torque:`${A.Tinst[i]} ft-lb max. installation torque`, hmin, hefMin:A.hefMin[i], hefMax:A.hefMax[i],
+    geoErr:(c,s,h,nA)=>{
+      if(hef < A.hefMin[i]-1e-9 || hef > A.hefMax[i]+1e-9) return `embedment must be ${ancIn(A.hefMin[i])} to ${ancIn(A.hefMax[i])}`;
+      if(h < hmin-1e-9) return `member thickness must be at least ${ancIn(hmin)} (h_ef + ${i<2?'1-1/4"':'2d₀'})`;
+      if(c < A.cmin[i]-1e-9) return `edge distance must be at least ${ancIn(A.cmin[i])}`;
+      if(nA>1 && s < A.smin[i]-1e-9) return `spacing must be at least ${ancIn(A.smin[i])}`;
+      return null;
+    }};
+}
+
+/* ACI 318-19 Chapter 17 analysis of a rectangular group. g: geometry/loads in in. and lb. */
+function ancAnalyze(cfg, g){
+  const n1=g.n1, n2=g.n2, n=n1*n2, s1=n1>1?g.s1:0, s2=n2>1?g.s2:0;
+  const fc = Math.min(g.fc, 8000), rt = Math.sqrt(fc);
+  const edges = [g.cF, g.cB, g.cS1, g.cS2], cmin = Math.min(...edges);
+  const sList = [n1>1?s1:Infinity, n2>1?s2:Infinity], smin = Math.min(...sList);
+  const notes = [], ten = [], shr = [];
+  const k = g.method==="asd" ? g.alpha : 1;
+  const add = (arr, key, nm, Rn, phi, info)=>arr.push({key, nm, Rn, phi, avail:phi*Rn/k, info});
+
+  /* Steel */
+  add(ten, "steel", `Steel strength in tension (${cfg.steelN.src})`, n*cfg.steelN.Rn, cfg.steelN.phi,
+    `n·N<sub>sa</sub> = ${n} × ${cfg.steelN.Rn.toLocaleString()} lb`);
+
+  /* Concrete breakout in tension, §17.6.2 (with the §17.6.2.1.2 narrow-member hef' rule) */
+  let hef = cfg.hef;
+  const near = edges.filter(c=>c<1.5*hef);
+  if(near.length>=3){
+    const sMax = Math.max(s1, s2);
+    hef = Math.min(hef, Math.max(Math.max(...near)/1.5, sMax/3));
+  }
+  const ANc = (Math.min(g.cB,1.5*hef) + (n1-1)*Math.min(s1,3*hef) + Math.min(g.cF,1.5*hef))
+            * (Math.min(g.cS1,1.5*hef) + (n2-1)*Math.min(s2,3*hef) + Math.min(g.cS2,1.5*hef));
+  const ANc0 = 9*hef*hef;
+  const psiEdN = cmin>=1.5*hef ? 1 : 0.7+0.3*cmin/(1.5*hef);
+  let cac = cfg.cac;
+  if(cfg.kind==="adh"){
+    const tauCap = cfg.kuncr*Math.sqrt(cfg.hef*fc)/(Math.PI*cfg.da);
+    const hr = Math.min(g.h/cfg.hef, 2.4);
+    cac = cfg.hef*Math.pow(Math.min(cfg.tauUncr, tauCap)/1160, 0.4)*(3.1-0.7*hr);
+  }
+  const psiCpN = g.cracked ? 1 : (cmin>=cac ? 1 : Math.max(cmin, 1.5*hef)/cac);
+  const Nb = cfg.kc*rt*Math.pow(hef,1.5);
+  const Ncbg = Math.min(ANc/ANc0, n)*psiEdN*psiCpN*Nb;
+  add(ten, "breakout", "Concrete breakout in tension", Ncbg, cfg.phiCN,
+    `A<sub>Nc</sub>/A<sub>Nc0</sub> = ${(ANc/ANc0).toFixed(3)}, ψ<sub>ed,N</sub> = ${psiEdN.toFixed(3)}, ψ<sub>cp,N</sub> = ${psiCpN.toFixed(3)}${g.cracked?'':` (c<sub>ac</sub> = ${cac.toFixed(2)}")`}, N<sub>b</sub> = k<sub>c</sub>√f'c·h<sub>ef</sub><sup>1.5</sup> = ${cfg.kc} × ${rt.toFixed(1)} × ${hef.toFixed(2)}<sup>1.5</sup> = ${Math.round(Nb).toLocaleString()} lb${hef<cfg.hef?` (h<sub>ef</sub> reduced to ${hef.toFixed(2)}" for a narrow member, §17.6.2.1.2)`:''}`);
+
+  /* Pullout (mechanical), §17.6.3 */
+  if(cfg.kind==="mech" && cfg.Np!=null){
+    add(ten, "pullout", "Pullout", n*cfg.Np, cfg.phiCN,
+      `n·N<sub>p</sub> = ${n} × ${cfg.NpTab.toLocaleString()} lb × (f'c/2,500)<sup>${cfg.nExp}</sup> = ${n} × ${Math.round(cfg.Np).toLocaleString()} lb`);
+  }
+
+  /* Bond (adhesive), §17.6.5 */
+  let Nag = null, Nba = null;
+  if(cfg.kind==="adh"){
+    const cNa = 10*cfg.da*Math.sqrt(cfg.tauUncr/1100);
+    const ANa = (Math.min(g.cB,cNa) + (n1-1)*Math.min(s1,2*cNa) + Math.min(g.cF,cNa))
+              * (Math.min(g.cS1,cNa) + (n2-1)*Math.min(s2,2*cNa) + Math.min(g.cS2,cNa));
+    const ANa0 = 4*cNa*cNa;
+    const psiEdNa = cmin>=cNa ? 1 : 0.7+0.3*cmin/cNa;
+    const psiCpNa = g.cracked ? 1 : (cmin>=cac ? 1 : Math.max(cmin, cNa)/cac);
+    Nba = cfg.tau*Math.PI*cfg.da*cfg.hef;
+    Nag = Math.min(ANa/ANa0, n)*psiEdNa*psiCpNa*Nba;
+    add(ten, "bond", "Adhesive bond", Nag, cfg.phiBond,
+      `τ = ${Math.round(cfg.tau).toLocaleString()} psi, c<sub>Na</sub> = ${cNa.toFixed(2)}", A<sub>Na</sub>/A<sub>Na0</sub> = ${(ANa/ANa0).toFixed(3)}, ψ<sub>ed,Na</sub> = ${psiEdNa.toFixed(3)}, ψ<sub>cp,Na</sub> = ${psiCpNa.toFixed(3)}, N<sub>ba</sub> = τ·π·d·h<sub>ef</sub> = ${Math.round(Nba).toLocaleString()} lb`);
+  }
+
+  /* Shear: steel */
+  add(shr, "steel", `Steel strength in shear (${cfg.steelV.src})`, n*cfg.steelV.Rn, cfg.steelV.phi,
+    `n·V<sub>sa</sub> = ${n} × ${cfg.steelV.Rn.toLocaleString()} lb`);
+
+  /* Shear: concrete breakout toward the front edge, §17.7.2 — front row with its share of V,
+     and the whole group from the back row with all of V (ACI R17.7.2.1, hole clearance). */
+  if(isFinite(g.cF)){
+    const le = Math.min(cfg.le, 8*cfg.da);
+    const Vcb = (ca1in)=>{
+      let ca1 = ca1in;
+      if(g.cS1<1.5*ca1 && g.cS2<1.5*ca1 && g.h<1.5*ca1)
+        ca1 = Math.min(ca1, Math.max(Math.max(g.cS1,g.cS2)/1.5, g.h/1.5, s2/3));
+      const AVc = (Math.min(g.cS1,1.5*ca1) + (n2-1)*Math.min(s2,3*ca1) + Math.min(g.cS2,1.5*ca1)) * Math.min(1.5*ca1, g.h);
+      const AVc0 = 4.5*ca1*ca1;
+      const ca2 = Math.min(g.cS1, g.cS2);
+      const psiEd = ca2>=1.5*ca1 ? 1 : 0.7+0.3*ca2/(1.5*ca1);
+      const psiC = g.cracked ? 1.0 : 1.4;
+      const psiH = Math.max(1, Math.sqrt(1.5*ca1/g.h));
+      const Vb = Math.min(7*Math.pow(le/cfg.da,0.2)*Math.sqrt(cfg.da)*rt*Math.pow(ca1,1.5), 9*rt*Math.pow(ca1,1.5));
+      return {V: Math.min(AVc/AVc0, n2)*psiEd*psiC*psiH*Vb, ca1, ratio:AVc/AVc0, psiEd, psiC, psiH, Vb};
+    };
+    const front = Vcb(g.cF);
+    let Vgroup = front.V*n1, which = n1>1 ? `front row (c<sub>a1</sub> = ${front.ca1.toFixed(2)}") carrying 1/${n1} of V` : `c<sub>a1</sub> = ${front.ca1.toFixed(2)}"`, used = front;
+    if(n1>1){
+      const back = Vcb(g.cF+(n1-1)*s1);
+      if(back.V < Vgroup){ Vgroup = back.V; which = `back row (c<sub>a1</sub> = ${back.ca1.toFixed(2)}") carrying all of V`; used = back; }
+    }
+    add(shr, "vbreak", "Concrete breakout in shear (toward front edge)", Vgroup, cfg.phiCV,
+      `${which}: A<sub>Vc</sub>/A<sub>Vc0</sub> = ${used.ratio.toFixed(3)}, ψ<sub>ed,V</sub> = ${used.psiEd.toFixed(3)}, ψ<sub>c,V</sub> = ${used.psiC.toFixed(1)}, ψ<sub>h,V</sub> = ${used.psiH.toFixed(3)}, V<sub>b</sub> = ${Math.round(used.Vb).toLocaleString()} lb`);
+  }
+
+  /* Shear: pryout, §17.7.3 */
+  const Ncpg = cfg.kind==="adh" ? Math.min(Nag, Ncbg) : Ncbg;
+  add(shr, "pryout", "Concrete pryout", cfg.kcp*Ncpg, cfg.phiCV,
+    `k<sub>cp</sub> × N<sub>cpg</sub> = ${cfg.kcp} × ${Math.round(Ncpg).toLocaleString()} lb${cfg.kind==="adh"?' (lesser of bond and breakout)':''}`);
+
+  const gov = arr => arr.reduce((a,b)=>b.avail<a.avail?b:a);
+  const tGov = gov(ten), vGov = gov(shr);
+  const N = g.N, V = g.V;
+  ten.forEach(m=>m.ratio = N>0 ? N/m.avail : null);
+  shr.forEach(m=>m.ratio = V>0 ? V/m.avail : null);
+
+  /* Sustained tension on adhesive anchors, §17.5.2.2: 0.55·φ·Nba ≥ Nua,s per anchor. */
+  let sus = null;
+  if(cfg.kind==="adh" && g.Nsus>0){
+    const cap = 0.55*cfg.phiBond*Nba/k;
+    sus = {cap, demand:g.Nsus/n, ratio:(g.Nsus/n)/cap};
+  }
+
+  /* Interaction, §17.8: largest load multiplier λ that still passes. */
+  const a = N>0 ? N/tGov.avail : 0, b = V>0 ? V/vGov.avail : 0;
+  const pass = l => (l*b<=0.2 && l*a<=1) || (l*a<=0.2 && l*b<=1) || (l*a<=1 && l*b<=1 && l*(a+b)<=1.2);
+  let fos = null, interaction = null;
+  if(a>0 || b>0){
+    let lo=0, hi=1;
+    while(pass(hi) && hi<1e6) hi*=2;
+    for(let it=0; it<80; it++){ const m=(lo+hi)/2; if(pass(m)) lo=m; else hi=m; }
+    fos = lo;
+    if(a>0.2 && b>0.2) interaction = {a, b, sum:a+b};
+  }
+  let govText = null;
+  if(fos!=null){
+    const ta = fos*a, tb = fos*b;
+    if(ta>0.2+1e-6 && tb>0.2+1e-6 && ta+tb >= 1.2-1e-4) govText = "tension–shear interaction";
+    else govText = ta >= tb ? `tension — ${tGov.nm.toLowerCase()}` : `shear — ${vGov.nm.toLowerCase()}`;
+  }
+  if(sus && (fos==null || 1/sus.ratio < fos)){ fos = 1/sus.ratio; govText = "sustained tension on the adhesive"; }
+
+  return {n, ten, shr, tGov, vGov, fos, govText, interaction, sus, cmin, smin, k};
+}
+
+/* ---------- UI ---------- */
+function openAnchorCalc(){
+  state.view = "anchorcalc";
+  if(!state.anchorCalc) state.anchorCalc = {
+    mode:"rec", family:"all", prod:"kbtz2", dia:"1/2", hefIdx:"", hefAdh:"",
+    rod:"f1554_36", cond:"dry", temp:"A",
+    fc:"4000", cracked:"cr", h:"8", n1:"1", n2:"1", s1:"", s2:"", cF:"", cB:"", cS1:"", cS2:"",
+    N:"", V:"", Nsus:"", tfix:"", method:"lrfd", alpha:"1.4"
+  };
+  render();
+}
+
+function ancNum(v, dflt){ const x = parseFloat(v); return isFinite(x) ? x : dflt; }
+function ancInputs(ac){
+  const far = v => { const x = parseFloat(v); return isFinite(x) && x>=0 ? x : Infinity; };
+  const n1 = Math.max(1, parseInt(ac.n1)||1), n2 = Math.max(1, parseInt(ac.n2)||1);
+  return {
+    fc: ancNum(ac.fc, 4000), cracked: ac.cracked!=="uncr", h: ancNum(ac.h, 0),
+    n1, n2, s1: ancNum(ac.s1, 0), s2: ancNum(ac.s2, 0),
+    cF: far(ac.cF), cB: far(ac.cB), cS1: far(ac.cS1), cS2: far(ac.cS2),
+    N: Math.max(0, ancNum(ac.N,0))*1000, V: Math.max(0, ancNum(ac.V,0))*1000, Nsus: Math.max(0, ancNum(ac.Nsus,0))*1000,
+    tfix: ancNum(ac.tfix, NaN), method: ac.method, alpha: Math.max(1, ancNum(ac.alpha, 1.4)),
+  };
+}
+function ancOpts(ac, g){ return {rod:ac.rod, cond:ac.cond, temp:ac.temp, cracked:g.cracked, fc:g.fc}; }
+
+function ancDiasFor(prod){
+  if(ANC_PRODUCTS[prod].kind==="adh") return ANC_ROD_DIAS.filter((d,i)=>true);
+  return [...new Set(ANC_MECH[prod].map(r=>r.d))];
+}
+
+function anchorPlanSVG(ac){
+  const g = ancInputs(ac);
+  const W=640, H=300;
+  const s1 = g.n1>1 ? (g.s1>0?g.s1:4) : 0, s2 = g.n2>1 ? (g.s2>0?g.s2:4) : 0;
+  const gx=(g.n1-1)*s1, gy=(g.n2-1)*s2;
+  const farD = Math.max(5, 0.35*Math.max(gx, gy, 6));
+  const mB=isFinite(g.cB)?g.cB:farD, mF=isFinite(g.cF)?g.cF:farD, mT=isFinite(g.cS1)?g.cS1:farD, mBo=isFinite(g.cS2)?g.cS2:farD;
+  const tx=mB+gx+mF, ty=mT+gy+mBo;
+  const sc = Math.min((W-220)/tx, (H-60)/ty, 40);
+  const x0 = (W-tx*sc)/2 - 20, y0 = (H-ty*sc)/2;
+  const X = v=>x0+v*sc, Y = v=>y0+v*sc;
+  const edge = (x1,y1,x2,y2,fin)=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--steel-dark)" stroke-width="${fin?3:1.2}" ${fin?'':'stroke-dasharray="6 5"'}/>`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    <rect x="${X(0)}" y="${Y(0)}" width="${tx*sc}" height="${ty*sc}" fill="var(--paper-2)"/>
+    ${edge(X(0),Y(0),X(tx),Y(0),isFinite(g.cS1))}${edge(X(0),Y(ty),X(tx),Y(ty),isFinite(g.cS2))}
+    ${edge(X(0),Y(0),X(0),Y(ty),isFinite(g.cB))}${edge(X(tx),Y(0),X(tx),Y(ty),isFinite(g.cF))}`;
+  if(g.n1*g.n2>1){
+    const pad=0.9;
+    s += `<rect x="${X(mB-pad)}" y="${Y(mT-pad)}" width="${(gx+2*pad)*sc}" height="${(gy+2*pad)*sc}" fill="none" stroke="var(--ink-soft)" stroke-width="1" stroke-dasharray="3 3"/>`;
+  }
+  for(let i=0;i<g.n1;i++) for(let j=0;j<g.n2;j++){
+    s += `<circle cx="${X(mB+i*s1)}" cy="${Y(mT+j*s2)}" r="6" fill="var(--white)" stroke="var(--steel-dark)" stroke-width="2.5"/>`;
+  }
+  const lab = (x,y,t,anchor="middle")=>`<text x="${x}" y="${y}" text-anchor="${anchor}" class="dim-label">${t}</text>`;
+  const cy = Y(mT+gy/2);
+  s += lab((X(0)+X(mB))/2, cy-10, isFinite(g.cB)?`c = ${ancIn(g.cB)}`:'far');
+  s += lab((X(mB+gx)+X(tx))/2, cy-10, isFinite(g.cF)?`c = ${ancIn(g.cF)}`:'far');
+  const cx = X(mB+gx/2);
+  s += lab(cx+4, (Y(0)+Y(mT))/2+4, isFinite(g.cS1)?`c = ${ancIn(g.cS1)}`:'far');
+  s += lab(cx+4, (Y(mT+gy)+Y(ty))/2+4, isFinite(g.cS2)?`c = ${ancIn(g.cS2)}`:'far');
+  if(g.n1>1) s += lab(X(mB+s1/2), Y(mT+gy)-10, `s = ${g.s1>0?ancIn(g.s1):'?'}`);
+  if(g.n2>1) s += lab(X(mB)+12, Y(mT+s2/2)+4, `s = ${g.s2>0?ancIn(g.s2):'?'}`, "start");
+  /* loads */
+  const ax = X(tx)+18;
+  if(g.V>0){
+    s += `<line x1="${ax}" y1="${cy}" x2="${ax+62}" y2="${cy}" stroke="var(--steel-dark)" stroke-width="2.5"/>
+      <polygon points="${ax+70},${cy} ${ax+58},${cy-6} ${ax+58},${cy+6}" fill="var(--steel-dark)"/>
+      <text x="${ax+4}" y="${cy-10}" class="load-label">V = ${(g.V/1000).toFixed(2)} k</text>`;
+  } else {
+    s += `<text x="${ax+4}" y="${cy-10}" class="dim-label">shear →</text>`;
+  }
+  s += `<text x="${ax+4}" y="${cy+26}" class="load-label">${g.N>0?`N = ${(g.N/1000).toFixed(2)} k (up)`:''}</text>`;
+  s += lab(W/2, H-6, `Plan — ${g.n1*g.n2} anchor${g.n1*g.n2>1?'s':''}; shear acts toward the right edge; dashed = no nearby edge`);
+  return s + `</svg>`;
+}
+
+function ancFieldHTML(label, id, val, ph, note){
+  return `<div class="field"><label>${label}</label><input id="${id}" type="number" step="any" min="0" value="${val}" placeholder="${ph||''}"></div>${note?`<div class="field-note">${note}</div>`:''}`;
+}
+
+function renderAnchorCalc(){
+  const ac = state.anchorCalc, P = ANC_PRODUCTS[ac.prod];
+  const rec = ac.mode==="rec";
+  const isAdh = rec ? (ac.family!=="mech") : P.kind==="adh";
+  const dias = ancDiasFor(ac.prod);
+  if(!dias.includes(ac.dia)) ac.dia = dias[Math.min(1, dias.length-1)];
+  let embedHTML = "";
+  if(!rec){
+    if(P.kind==="mech"){
+      const rows = ANC_MECH[ac.prod].map((r,i)=>[r,i]).filter(([r])=>r.d===ac.dia);
+      if(!rows.some(([r,i])=>String(i)===ac.hefIdx)) ac.hefIdx = String(rows[0][1]);
+      embedHTML = `<div class="field"><label>Embedment</label><select id="acHef">${rows.map(([r,i])=>`<option value="${i}" ${String(i)===ac.hefIdx?'selected':''}>${ancIn(r.hnom)} nominal (h_ef = ${ancIn(r.hef)})</option>`).join("")}</select></div>`;
+    } else {
+      const i = ANC_ROD_DIAS.indexOf(ac.dia), A = ANC_ADH[ac.prod];
+      if(!(parseFloat(ac.hefAdh)>0)) ac.hefAdh = String(A.hefMin[i]);
+      embedHTML = ancFieldHTML(`Embedment, h<sub>ef</sub> (in) — ${ancIn(A.hefMin[i])} to ${ancIn(A.hefMax[i])}`, "acHefAdh", ac.hefAdh, "");
+    }
+  }
+  const condOpts = Object.entries(ANC_CONDS).filter(([k])=> rec || ANC_ADH[ac.prod]?.cond[k]);
+  const tempOpts = Object.entries(ANC_TEMPS).filter(([k])=> rec || ANC_ADH[ac.prod]?.cond.dry.tau[k]);
+  if(isAdh && !condOpts.some(([k])=>k===ac.cond)) ac.cond = "dry";
+  if(isAdh && !tempOpts.some(([k])=>k===ac.temp)) ac.temp = "A";
+
+  app.innerHTML = header() + `
+    <div class="eyebrow">Connections</div>
+    <div class="page-title-row">
+      <h1 class="page-title">Concrete Anchorage</h1>
+      <button class="btn no-print" onclick="window.print()">Print results</button>
+    </div>
+
+    <div class="beam-diagram-card" id="acDiagram">${anchorPlanSVG(ac)}</div>
+
+    <div class="calc-grid">
+      <div class="calc-col">
+        <div class="subhead">Anchor</div>
+        <div class="field"><label>What do you want?</label>
+          <div class="axis-toggle anc-mode-toggle">
+            <div class="pill ${rec?'active':''}" onclick="setAnchorField('mode','rec',true)">Recommend anchors</div>
+            <div class="pill ${rec?'':'active'}" onclick="setAnchorField('mode','chk',true)">Check a specific anchor</div>
+          </div>
+        </div>
+        ${rec ? `
+        <div class="field"><label>Anchor types to consider</label>
+          <select id="acFamily">
+            <option value="all" ${ac.family==='all'?'selected':''}>All anchor types</option>
+            <option value="mech" ${ac.family==='mech'?'selected':''}>Mechanical only (wedge, screw, drop-in)</option>
+            <option value="adh" ${ac.family==='adh'?'selected':''}>Adhesive only (HY 200 V3, RE 500 V3)</option>
+          </select></div>` : `
+        <div class="field"><label>Anchor</label>
+          <select id="acProd">${Object.entries(ANC_PRODUCTS).map(([k,p])=>`<option value="${k}" ${ac.prod===k?'selected':''}>${p.nm}</option>`).join("")}</select></div>
+        <div class="field"><label>${P.kind==='adh'?'Rod diameter':P.kind==='mech'&&ac.prod.startsWith('hdi')?'Internal thread size':'Anchor diameter'}</label>
+          <select id="acDia">${dias.map(d=>`<option value="${d}" ${ac.dia===d?'selected':''}>${d}"</option>`).join("")}</select></div>
+        ${embedHTML}`}
+        ${isAdh ? `
+        <div class="field"><label>Threaded rod material</label>
+          <select id="acRod">${Object.entries(ANC_RODS).map(([k,r])=>`<option value="${k}" ${ac.rod===k?'selected':''}>${r.nm}</option>`).join("")}</select></div>
+        <div class="field"><label>Hole condition (adhesive)</label>
+          <select id="acCond">${condOpts.map(([k,nm])=>`<option value="${k}" ${ac.cond===k?'selected':''}>${nm}</option>`).join("")}</select></div>
+        <div class="field"><label>Concrete temperature (adhesive)</label>
+          <select id="acTemp">${tempOpts.map(([k,nm])=>`<option value="${k}" ${ac.temp===k?'selected':''}>${nm}</option>`).join("")}</select></div>` : ''}
+        ${ancFieldHTML("Fixture / base plate thickness (optional, in)", "acTfix", ac.tfix, "for anchor length")}
+      </div>
+      <div class="calc-col">
+        <div class="subhead">Concrete &amp; Layout</div>
+        ${ancFieldHTML("Concrete strength, f'c (psi)", "acFc", ac.fc, "e.g. 4000")}
+        <div class="field"><label>Concrete condition</label>
+          <div class="axis-toggle anc-crack-toggle">
+            <div class="pill ${ac.cracked!=='uncr'?'active':''}" data-val="cr" onclick="setAnchorField('cracked','cr')">Cracked</div>
+            <div class="pill ${ac.cracked==='uncr'?'active':''}" data-val="uncr" onclick="setAnchorField('cracked','uncr')">Uncracked</div>
+          </div></div>
+        ${ancFieldHTML("Member thickness, h (in)", "acH", ac.h, "slab or wall thickness")}
+        <div class="field"><label>Anchors per row × rows</label>
+          <div style="display:flex;gap:8px;align-items:center;"><input id="acN2" type="number" step="1" min="1" value="${ac.n2}" title="Anchors per row (perpendicular to shear)"><span>×</span><input id="acN1" type="number" step="1" min="1" value="${ac.n1}" title="Rows (in the shear direction)"></div></div>
+        <div class="field-note">Anchors per row run across the shear direction; rows are spaced in the shear direction.</div>
+        ${ancFieldHTML("Spacing within a row (in)", "acS2", ac.s2, "between anchors in a row")}
+        ${ancFieldHTML("Spacing between rows (in)", "acS1", ac.s1, "in the shear direction")}
+        ${ancFieldHTML("Edge distance, front — shear acts toward it (in)", "acCF", ac.cF, "blank = no nearby edge")}
+        ${ancFieldHTML("Edge distance, back (in)", "acCB", ac.cB, "blank = no nearby edge")}
+        ${ancFieldHTML("Edge distance, side 1 (in)", "acCS1", ac.cS1, "blank = no nearby edge")}
+        ${ancFieldHTML("Edge distance, side 2 (in)", "acCS2", ac.cS2, "blank = no nearby edge", "Edge distances are measured from the nearest anchor centerline to the concrete edge.")}
+      </div>
+      <div class="calc-col">
+        <div class="subhead">Loads &amp; Design</div>
+        ${ancFieldHTML("Total tension on the group, N (kip)", "acN", ac.N, "0 if none")}
+        ${ancFieldHTML("Total shear on the group, V (kip)", "acV", ac.V, "0 if none")}
+        ${isAdh ? ancFieldHTML("Sustained part of the tension (optional, kip)", "acNsus", ac.Nsus, "dead load, constant", "Adhesive anchors under sustained tension must also meet 0.55·φ·N<sub>ba</sub> ≥ N<sub>ua,s</sub> (ACI 318-19 §17.5.2.2).") : ''}
+        <div class="field"><label>Loads entered as</label>${methodToggleHTML(ac.method)}</div>
+        <div class="field" id="acAlphaWrap" ${ac.method==='asd'?'':'style="display:none"'}><label>ASD conversion factor, α</label><input id="acAlpha" type="number" step="any" min="1" value="${ac.alpha}"></div>
+        <div class="field-note">LRFD: enter factored loads; capacities are φN<sub>n</sub>, φV<sub>n</sub>. ASD: enter service loads; allowable = φR<sub>n</sub> / α (α = 1.4 is common; use the weighted load factor for your combination).</div>
+      </div>
+    </div>
+
+    <div class="eyebrow">Results</div>
+    <div id="anchorResults"></div>
+
+    <button class="backlink" onclick="goHome()">&larr; Home</button>
+  ` + footer();
+  wireHeader();
+  wireAnchorCalc();
+  updateAnchorResults();
+}
+
+function setAnchorField(field, val, rerender){
+  state.anchorCalc[field] = val;
+  if(rerender){ const y = window.scrollY; renderAnchorCalc(); window.scrollTo(0,y); return; }
+  const sel = field==="cracked" ? ".anc-crack-toggle" : null;
+  if(sel) document.querySelectorAll(`${sel} .pill`).forEach(p=>p.classList.toggle("active", p.dataset.val===val));
+  redrawAnchorDiagram(); updateAnchorResults();
+}
+
+function wireAnchorCalc(){
+  const ac = state.anchorCalc;
+  const num = {acTfix:"tfix", acFc:"fc", acH:"h", acN2:"n2", acN1:"n1", acS2:"s2", acS1:"s1", acCF:"cF", acCB:"cB",
+    acCS1:"cS1", acCS2:"cS2", acN:"N", acV:"V", acNsus:"Nsus", acAlpha:"alpha", acHefAdh:"hefAdh"};
+  Object.entries(num).forEach(([id,f])=>{
+    const el = document.getElementById(id); if(!el) return;
+    el.oninput = ()=>{ ac[f] = el.value; redrawAnchorDiagram(); updateAnchorResults(); };
+  });
+  const sel = {acFamily:"family", acRod:"rod", acCond:"cond", acTemp:"temp", acHef:"hefIdx"};
+  Object.entries(sel).forEach(([id,f])=>{
+    const el = document.getElementById(id); if(!el) return;
+    el.onchange = ()=>{ ac[f] = el.value; updateAnchorResults(); };
+  });
+  const rer = {acProd:"prod", acDia:"dia"};
+  Object.entries(rer).forEach(([id,f])=>{
+    const el = document.getElementById(id); if(!el) return;
+    el.onchange = ()=>{ ac[f] = el.value; if(f==="prod") ac.hefAdh = ""; if(f==="dia"){ ac.hefIdx=""; ac.hefAdh=""; } setAnchorField(f, el.value, true); };
+  });
+}
+
+function redrawAnchorDiagram(){
+  const card = document.getElementById("acDiagram");
+  if(card) card.innerHTML = anchorPlanSVG(state.anchorCalc);
+}
+
+/* Shortest anchor length that fits: embedment + fixture (+ nut and washer where they apply). */
+function ancLengthNote(cfg, tfix){
+  if(!(tfix>=0)) return "";
+  if(cfg.prod==="khez") return `Minimum anchor length = h<sub>nom</sub> + t<sub>fix</sub> = ${ancIn(cfg.hnom+tfix)}.`;
+  if(cfg.prod==="hdi" || cfg.prod==="hdip") return `Insert rod or bolt: thread engagement per ESR-4236 Table 1 plus t<sub>fix</sub> = ${ancIn(tfix)}.`;
+  if(cfg.kind==="adh") return `Minimum rod length = h<sub>ef</sub> + t<sub>fix</sub> + nut and washer = ${ancIn(cfg.hef+tfix)} + nut and washer.`;
+  return `Minimum anchor length = h<sub>nom</sub> + t<sub>fix</sub> + nut and washer = ${ancIn(cfg.hnom+tfix)} + nut and washer — pick the next stocked length.`;
+}
+
+function updateAnchorResults(){
+  const box = document.getElementById("anchorResults"); if(!box) return;
+  const ac = state.anchorCalc, g = ancInputs(ac);
+  document.getElementById("acAlphaWrap") && (document.getElementById("acAlphaWrap").style.display = ac.method==="asd" ? "" : "none");
+  const nA = g.n1*g.n2;
+  const sMin = Math.min(g.n1>1?g.s1:Infinity, g.n2>1?g.s2:Infinity);
+  const cMin = Math.min(g.cF, g.cB, g.cS1, g.cS2);
+  const unitLbl = ac.method==="asd" ? "allowable" : "design";
+  const errs = [];
+  if(!(g.fc>0)) errs.push("Enter the concrete strength f'c.");
+  else if(g.fc<2500) errs.push("f'c below 2,500 psi is outside the range of these evaluation reports.");
+  if(!(g.h>0)) errs.push("Enter the member thickness.");
+  if(nA>1 && !(sMin>0)) errs.push("Enter the anchor spacing.");
+  if(!(g.N>0) && !(g.V>0) && ac.mode==="rec") errs.push("Enter a tension and/or shear load to get recommendations.");
+  if(errs.length){ box.innerHTML = `<div class="load-total" style="color:var(--danger);">${errs.join(" ")}</div>`; return; }
+
+  const scope = `<div class="load-total line2">Method: ACI 318-19 Chapter 17 with Hilti's published ICC-ES evaluation report data. Normal-weight concrete, Condition B (no supplementary reinforcement), non-seismic, loads applied at the centroid of the group (no eccentricity or moment), anchors loaded equally. Not checked: seismic design (§17.10), anchor reinforcement, edge-parallel shear, grout pads, the base plate itself and the anchor-to-plate connection. A design check tool, not a substitute for PROFIS or an engineer's review.</div>`;
+
+  if(ac.mode==="rec"){
+    const prods = Object.keys(ANC_PRODUCTS).filter(k=> ac.family==="all" || ANC_PRODUCTS[k].kind===ac.family);
+    const rows = [], skipped = [];
+    prods.forEach(pk=>{
+      const P = ANC_PRODUCTS[pk];
+      if(P.kind==="adh"){
+        const A = ANC_ADH[pk];
+        if(!A.cond[ac.cond]){ skipped.push(`${P.nm}: not approved for ${ANC_CONDS[ac.cond].toLowerCase()}`); return; }
+        if(!A.cond[ac.cond].tau[ac.temp]){ skipped.push(`${P.nm}: no data for temperature ${ac.temp}`); return; }
+        ANC_ROD_DIAS.forEach((d,i)=>{
+          if(ANC_RODS[ac.rod].N[i]==null) return;
+          const top = Math.min(A.hefMax[i], g.h - (i<2?1.25:2*ANC_ROD_BIT[i]));
+          for(let hef=A.hefMin[i]; hef<=top+1e-9; hef = Math.round((hef+0.25)*1000)/1000){
+            const cfg = ancConfig(pk, d, hef, ancOpts(ac,g));
+            if(!cfg || cfg.geoErr(cMin, sMin, g.h, nA)) continue;
+            const r = ancAnalyze(cfg, g);
+            if(r.fos>=1){ rows.push({pk, cfg, r}); break; }
+          }
+        });
+      } else {
+        const seen = new Set();
+        ANC_MECH[pk].forEach((row,idx)=>{
+          if(seen.has(row.d)) return;
+          const cfg = ancConfig(pk, row.d, idx, ancOpts(ac,g));
+          if(cfg.geoErr(cMin, sMin, g.h, nA)) return;
+          const r = ancAnalyze(cfg, g);
+          if(r.fos>=1){ rows.push({pk, cfg, r, idx}); seen.add(row.d); }
+        });
+      }
+    });
+    const tbl = rows.length ? `<div class="tablewrap scrollable"><table>
+      <thead><tr><th>Anchor</th><th>Dia.</th><th>h<sub>ef</sub></th><th>Embed / hole depth</th><th>Drill bit</th><th>Min. slab</th><th>φN<sub>n</sub> (k)</th><th>φV<sub>n</sub> (k)</th><th>FoS</th><th>Governs</th><th></th></tr></thead>
+      <tbody>${rows.map(({pk,cfg,r,idx})=>`<tr onclick="ancUseOption('${pk}','${cfg.dia}','${idx!=null?idx:''}','${cfg.kind==='adh'?cfg.hef:''}')">
+        <td class="nm">${ANC_PRODUCTS[pk].nm.replace(/ \(shallow\)/,'')}</td><td>${cfg.dia}"</td><td>${ancIn(cfg.hef)}</td>
+        <td>${ancIn(cfg.hnom)} / ${ancIn(cfg.ho)}</td><td>${ancIn(cfg.bit)}</td><td>${ancIn(cfg.hmin)}</td>
+        <td>${ancKip(r.tGov.avail)}</td><td>${ancKip(r.vGov.avail)}</td><td>${r.fos.toFixed(2)}</td><td>${r.govText}</td><td>Check →</td></tr>`).join("")}</tbody>
+    </table></div>` : `<div class="load-total" style="color:var(--danger);">No anchor in this set passes for these loads and this layout. Try more anchors, larger spacing or edge distances, a thicker member, or a different hole condition.</div>`;
+    box.innerHTML = `<div class="load-total">Shallowest passing embedment for each anchor and diameter (${unitLbl} strengths${ac.method==='asd'?`, α = ${g.alpha}`:''}). Click a row to see the full check.${ac.family!=='mech'?` Adhesive: ${ANC_RODS[ac.rod].nm} rod, ${ANC_CONDS[ac.cond].toLowerCase()}, temperature ${ac.temp}; h<sub>ef</sub> searched in 1/4" steps.`:''}</div>
+      ${tbl}
+      ${skipped.length?`<div class="load-total">Not considered: ${skipped.join("; ")}.</div>`:''}
+      ${scope}`;
+    return;
+  }
+
+  /* Check a specific anchor */
+  const P = ANC_PRODUCTS[ac.prod];
+  const cfg = P.kind==="mech" ? ancConfig(ac.prod, ac.dia, parseInt(ac.hefIdx), ancOpts(ac,g))
+                              : ancConfig(ac.prod, ac.dia, parseFloat(ac.hefAdh), ancOpts(ac,g));
+  if(!cfg){ box.innerHTML = `<div class="load-total" style="color:var(--danger);">This combination isn't covered by the evaluation report (check the rod material, hole condition and temperature range).</div>`; return; }
+  const geoErr = cfg.geoErr(cMin, sMin, g.h, nA);
+  const r = ancAnalyze(cfg, g);
+  const cls = v => v==null ? "" : (v>1 ? "over" : "ok");
+  const tRatio = g.N>0 ? g.N/r.tGov.avail : null, vRatio = g.V>0 ? g.V/r.vGov.avail : null;
+  const fosDc = r.fos!=null ? 1/r.fos : null;
+  const modeRow = (m, demand)=>`<tr><td class="nm">${m.nm}</td><td>${ancKip(m.Rn)}</td><td>${m.phi.toFixed(2)}${r.k>1?` / ${r.k}`:''}</td><td>${ancKip(m.avail)}</td><td>${demand>0?(demand/m.avail).toFixed(2):'—'}</td></tr>
+    <tr><td colspan="5" style="white-space:normal;font-family:'IBM Plex Sans';font-size:11.5px;color:var(--ink-soft);border-top:none;padding-top:0;">${m.info}</td></tr>`;
+  const torqueNote = cfg.kind==="adh" && cMin < 5*cfg.da && isFinite(cMin)
+    ? ` Edge distance is under 5d, so the maximum installation torque drops to ${sMin>=16?'0.5':'0.3'} × T<sub>max</sub> (ESR §4.1.9).` : '';
+  box.innerHTML = `
+    ${geoErr?`<div class="load-total" style="color:var(--danger);font-weight:500;">✗ Not permitted by the evaluation report: ${geoErr}. Results below are for information only.</div>`:''}
+    <div class="results-grid">
+      <div class="result-tile ${cls(tRatio)}"><div class="lbl">Tension capacity, ${ac.method==='asd'?'allowable':'φN<sub>n</sub>'}${statusMark(cls(tRatio))}</div><div class="val">${ancKip(r.tGov.avail)}<span class="unit">kip</span></div></div>
+      <div class="result-tile ${cls(vRatio)}"><div class="lbl">Shear capacity, ${ac.method==='asd'?'allowable':'φV<sub>n</sub>'}${statusMark(cls(vRatio))}</div><div class="val">${ancKip(r.vGov.avail)}<span class="unit">kip</span></div></div>
+      <div class="result-tile ${r.interaction?cls(r.interaction.sum/1.2):''}"><div class="lbl">Interaction (≤ 1.2)${r.interaction?statusMark(cls(r.interaction.sum/1.2)):''}</div><div class="val">${r.interaction?r.interaction.sum.toFixed(2):'—'}</div></div>
+      ${geoErr && fosDc!=null ? `<div class="result-tile over"><div class="lbl">Factor of safety${statusMark('over')}</div><div class="val">${r.fos.toFixed(2)}<span class="unit">layout not permitted</span></div></div>` : capacityFosTile(fosDc)}
+    </div>
+    ${r.fos!=null?`<div class="load-total">Factor of safety = ${r.fos.toFixed(2)}: the loads can be multiplied by ${r.fos.toFixed(2)} before the governing check reaches its limit (governed by ${r.govText}).${geoErr?' Not valid — the layout breaks the report’s minimum edge, spacing or thickness rules.':''}</div>`:`<div class="load-total">Enter a tension and/or shear load to get the factor of safety.</div>`}
+    ${r.interaction?`<div class="load-total">Combined loading (§17.8): N/φN<sub>n</sub> = ${r.interaction.a.toFixed(2)} and V/φV<sub>n</sub> = ${r.interaction.b.toFixed(2)} both exceed 0.2, so their sum must not exceed 1.2.</div>`:''}
+    ${r.sus?`<div class="load-total">Sustained tension: ${ancKip(r.sus.demand)} kip per anchor vs 0.55·φ·N<sub>ba</sub>${r.k>1?'/α':''} = ${ancKip(r.sus.cap)} kip → ratio ${r.sus.ratio.toFixed(2)}${statusMark(cls(r.sus.ratio))}.</div>`:''}
+    <div class="tablewrap scrollable" style="margin:10px 0 8px;"><table>
+      <thead><tr><th>Tension check (group)</th><th>Nominal (k)</th><th>φ${r.k>1?' / α':''}</th><th>${ac.method==='asd'?'Allowable':'Design'} (k)</th><th>Demand / cap.</th></tr></thead>
+      <tbody>${r.ten.map(m=>modeRow(m, g.N)).join("")}
+      <tr><th>Shear check (group)</th><th>Nominal (k)</th><th>φ${r.k>1?' / α':''}</th><th>${ac.method==='asd'?'Allowable':'Design'} (k)</th><th>Demand / cap.</th></tr>
+      ${r.shr.map(m=>modeRow(m, g.V)).join("")}</tbody>
+    </table></div>
+    ${!isFinite(g.cF)?`<div class="load-total">No front edge entered, so concrete breakout in shear is not checked.</div>`:''}
+    <div class="load-total">Installation: ${cfg.kind==='adh'?`${cfg.dia}" ${ANC_RODS[ac.rod].nm} rod, drill bit ${ancIn(cfg.bit)}, hole depth = h<sub>ef</sub> = ${ancIn(cfg.hef)}`:`drill bit ${ancIn(cfg.bit)}, nominal embedment ${ancIn(cfg.hnom)}, min. hole depth ${ancIn(cfg.ho)}`}, ${cfg.torque}. Minimum member thickness ${ancIn(cfg.hmin)}.${torqueNote} ${ancLengthNote(cfg, g.tfix)}</div>
+    <div class="load-total">Data: ${P.esr}${cfg.kind==='adh'?`; ${ANC_CONDS[ac.cond].toLowerCase()} (anchor category ${cfg.cat}, φ<sub>bond</sub> = ${cfg.phiBond}), temperature ${ANC_TEMPS[ac.temp]}`:''}. Least edge distance ${isFinite(cMin)?ancIn(cMin):'— (none)'}, least spacing ${isFinite(sMin)?ancIn(sMin):'— (single anchor)'}, ${g.cracked?'cracked':'uncracked'} concrete, f'c = ${g.fc.toLocaleString()} psi${g.fc>8000?' (8,000 psi used in calculations)':''}.</div>
+    ${scope}`;
+}
+
+function ancUseOption(pk, dia, idx, hef){
+  const ac = state.anchorCalc;
+  ac.mode = "chk"; ac.prod = pk; ac.dia = dia;
+  if(idx!=="") ac.hefIdx = idx;
+  if(hef!=="") ac.hefAdh = hef;
+  const y = window.scrollY; renderAnchorCalc(); window.scrollTo(0, y);
 }
 
 /* ==========================================================================
