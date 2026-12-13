@@ -3143,11 +3143,11 @@ const CONN_OMEGA = 2.00;
 /* Common base/connected-metal grades, for the optional base-metal (weld) and
    bearing (bolt) checks — Fu values per AISC Manual Table 2-4. */
 const BASE_METAL_GRADES = {
-  a36:     {nm:"A36",           Fu:58},
-  a572_50: {nm:"A572 Grade 50", Fu:65},
-  a992:    {nm:"A992 Grade 50", Fu:65},
-  a572_60: {nm:"A572 Grade 60", Fu:75},
-  custom:  {nm:"Custom",        Fu:null},
+  a36:     {nm:"A36",           Fu:58,   Fy:36},
+  a572_50: {nm:"A572 Grade 50", Fu:65,   Fy:50},
+  a992:    {nm:"A992 Grade 50", Fu:65,   Fy:50},
+  a572_60: {nm:"A572 Grade 60", Fu:75,   Fy:60},
+  custom:  {nm:"Custom",        Fu:null, Fy:null},
 };
 function baseMetalGradeHTML(id, current){
   return `<select id="${id}">
@@ -3376,11 +3376,17 @@ const BOLT_DIAMS = [
   ["1.125",'1-1/8"'], ["1.25",'1-1/4"'], ["1.375",'1-3/8"'], ["1.5",'1-1/2"']
 ];
 
+/* Outside diameter of an ASTM F436 flat washer, and width across flats of an ASTM A563 heavy hex nut /
+   F3125 heavy hex head, by bolt diameter (in). Used for pull-through of the connected material in tension. */
+const BOLT_WASHER_OD = {"0.5":1.0625, "0.625":1.3125, "0.75":1.46875, "0.875":1.75, "1":2.0, "1.125":2.25, "1.25":2.5, "1.375":2.75, "1.5":3.0};
+const BOLT_NUT_FLATS = {"0.5":0.875, "0.625":1.0625, "0.75":1.25, "0.875":1.4375, "1":1.625, "1.125":1.8125, "1.25":2.0, "1.375":2.1875, "1.5":2.375};
+
 function openBoltCalc(){
   state.view = "boltcalc";
   state.boltCalc = {
     method:"lrfd", diam:"0.75", grade:"a325", threads:"n", shearPlanes:"1", numBolts:"1",
-    demandShear:"", demandTension:"", baseT:"", baseGrade:"", baseFu:"", clearDist:""
+    demandShear:"", demandTension:"", baseT:"", baseGrade:"", baseFu:"", baseFy:"", clearDist:"",
+    bearOn:"washer", bearDia:""
   };
   render();
 }
@@ -3445,11 +3451,20 @@ function renderBoltCalc(){
         <div class="field"><label>Number of bolts, n</label><input id="bcNum" type="number" step="1" min="1" value="${bc.numBolts}"></div>
       </div>
       <div class="calc-col">
-        <div class="subhead">Bearing at Bolt Holes (optional)</div>
+        <div class="subhead">Connected Material (optional)</div>
         <div class="field"><label>Connected material thickness, t (in)</label><input id="bcBaseT" type="number" step="any" min="0" placeholder="skip to omit check"></div>
         <div class="field"><label>Connected material grade</label>${baseMetalGradeHTML("bcBaseGrade", bc.baseGrade)}</div>
         <div class="field" id="bcBaseFuWrap" ${bc.baseGrade==='custom'?'':'style="display:none"'}><label>Custom F<sub>u</sub> (ksi)</label><input id="bcBaseFu" type="number" step="any" min="0" placeholder="e.g. 65"></div>
-        <div class="field"><label>Clear distance, L<sub>c</sub> (in)</label><input id="bcClearDist" type="number" step="any" min="0" placeholder="edge or hole to hole"></div>
+        <div class="field" id="bcBaseFyWrap" ${bc.baseGrade==='custom'?'':'style="display:none"'}><label>Custom F<sub>y</sub> (ksi)</label><input id="bcBaseFy" type="number" step="any" min="0" placeholder="e.g. 50"></div>
+        <div class="field"><label>Tension pull-through: material bears against</label>
+          <select id="bcBearOn">
+            <option value="washer" ${bc.bearOn==='washer'?'selected':''}>Standard flat washer (F436)</option>
+            <option value="nut" ${bc.bearOn==='nut'?'selected':''}>Nut or head, no washer</option>
+            <option value="custom" ${bc.bearOn==='custom'?'selected':''}>Custom diameter</option>
+          </select>
+        </div>
+        <div class="field" id="bcBearDiaWrap" ${bc.bearOn==='custom'?'':'style="display:none"'}><label>Washer outside diameter (in)</label><input id="bcBearDia" type="number" step="any" min="0" placeholder="e.g. 2.25"></div>
+        <div class="field"><label>Clear distance, L<sub>c</sub> (in) — shear bearing only</label><input id="bcClearDist" type="number" step="any" min="0" placeholder="edge or hole to hole"></div>
         <div class="field-note">L<sub>c</sub> = clear distance, in the line of force, from the edge of the hole to the edge of the material or the next hole (AISC 360 §J3.10).</div>
       </div>
       <div class="calc-col">
@@ -3476,8 +3491,18 @@ function wireBoltCalc(){
         baseGrade=document.getElementById("bcBaseGrade"), baseFu=document.getElementById("bcBaseFu"),
         clearDist=document.getElementById("bcClearDist"),
         demandShear=document.getElementById("bcDemandShear"), demandTension=document.getElementById("bcDemandTension");
+  const baseFy=document.getElementById("bcBaseFy"), bearOn=document.getElementById("bcBearOn"), bearDia=document.getElementById("bcBearDia");
   baseT.value = state.boltCalc.baseT;
   baseFu.value = state.boltCalc.baseFu;
+  baseFy.value = state.boltCalc.baseFy;
+  bearDia.value = state.boltCalc.bearDia;
+  baseFy.oninput = ()=>{ state.boltCalc.baseFy = baseFy.value; updateBoltResults(); };
+  bearDia.oninput = ()=>{ state.boltCalc.bearDia = bearDia.value; updateBoltResults(); };
+  bearOn.onchange = ()=>{
+    state.boltCalc.bearOn = bearOn.value;
+    document.getElementById("bcBearDiaWrap").style.display = bearOn.value==="custom" ? "" : "none";
+    updateBoltResults();
+  };
   clearDist.value = state.boltCalc.clearDist;
   demandShear.value = state.boltCalc.demandShear;
   demandTension.value = state.boltCalc.demandTension;
@@ -3488,6 +3513,7 @@ function wireBoltCalc(){
   baseGrade.onchange = ()=>{
     state.boltCalc.baseGrade = baseGrade.value;
     document.getElementById("bcBaseFuWrap").style.display = baseGrade.value==="custom" ? "" : "none";
+    document.getElementById("bcBaseFyWrap").style.display = baseGrade.value==="custom" ? "" : "none";
     updateBoltResults();
   };
   baseFu.oninput = ()=>{ state.boltCalc.baseFu = baseFu.value; updateBoltResults(); };
@@ -3518,6 +3544,7 @@ function updateBoltResults(){
       <div class="result-tile"><div class="lbl">Shear strength</div><div class="val">—<span class="unit">kip</span></div></div>
       <div class="result-tile"><div class="lbl">Tension strength</div><div class="val">—<span class="unit">kip</span></div></div>
       <div class="result-tile"><div class="lbl">Bearing strength</div><div class="val">—<span class="unit">kip</span></div></div>
+      <div class="result-tile"><div class="lbl">Pull-through strength</div><div class="val">—<span class="unit">kip</span></div></div>
       <div class="result-tile"><div class="lbl">Factor of safety</div><div class="val">—</div></div>
     </div>
     <div class="load-total">Pick a bolt diameter and grade to calculate.</div>`;
@@ -3542,12 +3569,29 @@ function updateBoltResults(){
   }
   const governingShear = hasBearing ? Math.min(totalAvailShear, totalAvailBearing) : totalAvailShear;
 
+  /* Pull-through in tension: block shear of the connected material on a cylinder around the washer (or nut),
+     AISC 360 §J4.2 — lower of shear yielding and shear rupture. */
+  const Fy = baseGrade ? (baseGrade.Fy!=null ? baseGrade.Fy : parseFloat(bc.baseFy)) : NaN;
+  const Dp = bc.bearOn==="custom" ? parseFloat(bc.bearDia) : (bc.bearOn==="nut" ? BOLT_NUT_FLATS : BOLT_WASHER_OD)[bc.diam];
+  const hasPull = t>0 && Fu>0 && Dp>0;
+  let pull = null;
+  if(hasPull){
+    const Av = Math.PI*Dp*t;
+    const rupture = availStrength(0.6*Fu*Av, bc.method);
+    const yieldS = Fy>0 ? (bc.method==="lrfd" ? 1.00*0.6*Fy*Av : 0.6*Fy*Av/1.50) : Infinity;
+    pull = {Av, rupture, yieldS, per: Math.min(rupture, yieldS), total: Math.min(rupture, yieldS)*n,
+      mode: yieldS<=rupture ? "shear yielding" : "shear rupture"};
+  }
+  const governingTension = pull ? Math.min(totalAvailTension, pull.total) : totalAvailTension;
+
   const hasShearDemand = demandShear>0;
   const hasTensionDemand = demandTension>0;
   const dcShear = hasShearDemand ? demandShear/governingShear : null;
   const dcShearClass = !hasShearDemand ? "" : (dcShear>1?"over":"ok");
-  const dcTension = hasTensionDemand ? demandTension/totalAvailTension : null;
+  const dcTension = hasTensionDemand ? demandTension/governingTension : null;
   const dcTensionClass = !hasTensionDemand ? "" : (dcTension>1?"over":"ok");
+  const boltTensionClass = !hasTensionDemand ? "" : (demandTension>totalAvailTension?"over":"ok");
+  const pullClass = !(hasTensionDemand && pull) ? "" : (demandTension>pull.total?"over":"ok");
 
   let combinedHTML = "";
   let dcCombinedVal = null;
@@ -3566,23 +3610,27 @@ function updateBoltResults(){
     combinedHTML = `<div class="load-total">Combined shear + tension (AISC 360 §J3.7): required shear stress f<sub>rv</sub> = ${frv.toFixed(2)} ksi → modified tension strength F<sub>nt</sub>' = ${FntMod.toFixed(2)} ksi → combined tension capacity (total) = ${totalAvailTensionMod.toFixed(2)} kip. D/C = ${dcCombined.toFixed(2)}${statusMark(dcCombinedClass)}.</div>`;
   }
 
-  const dcList = [[dcShear,"shear"],[dcTension,"tension"],[dcCombinedVal,"combined shear + tension"]].filter(([v])=>v!=null);
+  const tensionName = pull && pull.total<totalAvailTension ? "pull-through of the connected material in tension" : "bolt tension";
+  const dcList = [[dcShear,"shear"],[dcTension,tensionName],[dcCombinedVal,"combined shear + tension"]].filter(([v])=>v!=null);
   const govDc = dcList.length ? dcList.reduce((a,b)=>b[0]>a[0]?b:a) : null;
 
   const methodLabel = bc.method==="lrfd" ? `φ = ${CONN_PHI}` : `Ω = ${CONN_OMEGA.toFixed(2)}`;
 
   box.innerHTML = `<div class="results-grid">
       <div class="result-tile ${dcShearClass}"><div class="lbl">Shear strength (total)${statusMark(dcShearClass)}</div><div class="val">${totalAvailShear.toFixed(2)}<span class="unit">kip</span></div></div>
-      <div class="result-tile ${dcTensionClass}"><div class="lbl">Tension strength (total)${statusMark(dcTensionClass)}</div><div class="val">${totalAvailTension.toFixed(2)}<span class="unit">kip</span></div></div>
-      <div class="result-tile"><div class="lbl">Bearing strength (total)</div><div class="val">${totalAvailBearing!=null?totalAvailBearing.toFixed(2):'—'}<span class="unit">kip</span></div></div>
+      <div class="result-tile ${boltTensionClass}"><div class="lbl">Bolt tension strength (total)${statusMark(boltTensionClass)}</div><div class="val">${totalAvailTension.toFixed(2)}<span class="unit">kip</span></div></div>
+      <div class="result-tile"><div class="lbl">Bearing strength — shear only (total)</div><div class="val">${totalAvailBearing!=null?totalAvailBearing.toFixed(2):'—'}<span class="unit">kip</span></div></div>
+      <div class="result-tile ${pullClass}"><div class="lbl">Pull-through strength — tension (total)${statusMark(pullClass)}</div><div class="val">${pull?pull.total.toFixed(2):'—'}<span class="unit">kip</span></div></div>
       ${capacityFosTile(govDc?govDc[0]:null)}
     </div>
     ${hasShearDemand?`<div class="load-total">Shear demand/capacity ratio (vs. governing of bolt shear${hasBearing?' &amp; bearing':''}) = ${dcShear.toFixed(2)}${dcShear>1?' — exceeds capacity':' — OK'}.</div>`:''}
-    ${hasTensionDemand?`<div class="load-total">Tension demand/capacity ratio = ${dcTension.toFixed(2)}${dcTension>1?' — exceeds capacity':' — OK'}.</div>`:''}
+    ${hasTensionDemand?`<div class="load-total">Tension demand/capacity ratio (vs. governing of bolt tension${pull?' &amp; pull-through':''}) = ${dcTension.toFixed(2)}${dcTension>1?' — exceeds capacity':' — OK'}.</div>`:''}
+    ${pull?`<div class="load-total">Pull-through per bolt: A<sub>v</sub> = π × ${+Dp.toFixed(4)} in × ${t} in = ${pull.Av.toFixed(3)} in²; ${Fy>0?`shear yielding ${pull.yieldS.toFixed(2)} kip, `:''}shear rupture ${pull.rupture.toFixed(2)} kip — ${Fy>0?`${pull.mode} governs`:'enter F<sub>y</sub> to also check shear yielding'}.</div>
+    <div class="load-total" style="color:var(--danger);">⚠ Plate bending and prying are not checked. Thin material in tension often bends well before it punches through — verify it separately for your geometry (AISC Manual Part 9).</div>`:''}
     ${combinedHTML}
     ${govDc?`<div class="load-total">Factor of safety = available strength / applied load = ${(govDc[0]>0?1/govDc[0]:Infinity).toFixed(2)} (governed by ${govDc[1]}).</div>`:''}
     <div class="load-total">Bolt area A<sub>b</sub> = ${Ab.toFixed(3)} in². F<sub>nv</sub> = ${Fnv} ksi, F<sub>nt</sub> = ${Fnt} ksi (Table J3.2). ${methodLabel}.</div>
-    <div class="load-total line2">Formulas — Shear: R<sub>n</sub> = F<sub>nv</sub>·A<sub>b</sub> per shear plane. Tension: R<sub>n</sub> = F<sub>nt</sub>·A<sub>b</sub>.${hasBearing?' Bearing: R<sub>n</sub> = min(1.2L<sub>c</sub>tF<sub>u</sub>, 2.4dtF<sub>u</sub>) (§J3.10).':''}</div>`;
+    <div class="load-total line2">Formulas — Shear: R<sub>n</sub> = F<sub>nv</sub>·A<sub>b</sub> per shear plane. Tension: R<sub>n</sub> = F<sub>nt</sub>·A<sub>b</sub>.${pull?' Pull-through (§J4.2): R<sub>n</sub> = 0.60F<sub>y</sub>A<sub>v</sub> (φ = 1.00, Ω = 1.50) or 0.60F<sub>u</sub>A<sub>v</sub> (φ = 0.75, Ω = 2.00), A<sub>v</sub> = πD·t.':''}${hasBearing?' Bearing: R<sub>n</sub> = min(1.2L<sub>c</sub>tF<sub>u</sub>, 2.4dtF<sub>u</sub>) (§J3.10).':''}</div>`;
 }
 
 /* ==========================================================================
