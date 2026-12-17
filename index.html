@@ -3374,7 +3374,17 @@ const BOLT_GRADES = {
   a325: {nm:"A325 / F3125 Grp 120", Fnt:90,  FnvN:54, FnvX:68},
   a490: {nm:"A490 / F3125 Grp 150", Fnt:113, FnvN:68, FnvX:84},
   a307: {nm:"A307",                 Fnt:45,  FnvN:27, FnvX:27},
+  /* SAE J429 bolts: AISC 360 Table J3.2 "threaded parts" — Fnt = 0.75Fu, Fnv = 0.450Fu (N) / 0.563Fu (X).
+     Grade 5 Fu = 120 ksi through 1" dia., 105 ksi over 1" to 1-1/2"; Grade 8 Fu = 150 ksi through 1-1/2". */
+  sae5: {nm:"SAE J429 Grade 5", sae:true, Fu:d=>d<=1?120:105},
+  sae8: {nm:"SAE J429 Grade 8", sae:true, Fu:()=>150},
 };
+/* Nominal stresses for a grade at diameter d (in). */
+function boltGradeStress(g, d){
+  if(!g.sae) return {Fnt:g.Fnt, FnvN:g.FnvN, FnvX:g.FnvX};
+  const Fu = g.Fu(d), r = v=>Math.round(v*10)/10;
+  return {Fu, Fnt:r(0.75*Fu), FnvN:r(0.450*Fu), FnvX:r(0.563*Fu)};
+}
 const BOLT_DIAMS = [
   ["0.5",'1/2"'], ["0.625",'5/8"'], ["0.75",'3/4"'], ["0.875",'7/8"'], ["1",'1"'],
   ["1.125",'1-1/8"'], ["1.25",'1-1/4"'], ["1.375",'1-3/8"'], ["1.5",'1-1/2"']
@@ -3383,6 +3393,10 @@ const BOLT_DIAMS = [
 /* Outside diameter of an ASTM F436 flat washer, and width across flats of an ASTM A563 heavy hex nut /
    F3125 heavy hex head, by bolt diameter (in). Used for pull-through of the connected material in tension. */
 const BOLT_WASHER_OD = {"0.5":1.0625, "0.625":1.3125, "0.75":1.46875, "0.875":1.75, "1":2.0, "1.125":2.25, "1.25":2.5, "1.375":2.75, "1.5":3.0};
+/* SAE J429 bolts: SAE flat washer, ASME B18.22.1 Type A narrow series (same OD as F436), and finished hex nut
+   (ASME B18.2.2) / hex cap screw head (ASME B18.2.1) width across flats. */
+const SAE_WASHER_OD = {"0.5":1.0625, "0.625":1.3125, "0.75":1.46875, "0.875":1.75, "1":2.0, "1.125":2.25, "1.25":2.5, "1.375":2.75, "1.5":3.0};
+const SAE_NUT_FLATS = {"0.5":0.75, "0.625":0.9375, "0.75":1.125, "0.875":1.3125, "1":1.5, "1.125":1.6875, "1.25":1.875, "1.375":2.0625, "1.5":2.25};
 const BOLT_NUT_FLATS = {"0.5":0.875, "0.625":1.0625, "0.75":1.25, "0.875":1.4375, "1":1.625, "1.125":1.8125, "1.25":2.0, "1.375":2.1875, "1.5":2.375};
 
 function openBoltCalc(){
@@ -3462,7 +3476,7 @@ function renderBoltCalc(){
         <div class="field" id="bcBaseFyWrap" ${bc.baseGrade==='custom'?'':'style="display:none"'}><label>Custom F<sub>y</sub> (ksi)</label><input id="bcBaseFy" type="number" step="any" min="0" placeholder="e.g. 50"></div>
         <div class="field"><label>Tension pull-through: material bears against</label>
           <select id="bcBearOn">
-            <option value="washer" ${bc.bearOn==='washer'?'selected':''}>Standard flat washer (F436)</option>
+            <option value="washer" ${bc.bearOn==='washer'?'selected':''}>Standard flat washer (F436, or SAE for SAE bolts)</option>
             <option value="nut" ${bc.bearOn==='nut'?'selected':''}>Nut or head, no washer</option>
             <option value="custom" ${bc.bearOn==='custom'?'selected':''}>Custom diameter</option>
           </select>
@@ -3538,8 +3552,9 @@ function updateBoltResults(){
   const n = parseInt(bc.numBolts)||0;
   const grade = BOLT_GRADES[bc.grade];
   const planes = parseInt(bc.shearPlanes)||1;
-  const Fnv = bc.threads==="x" ? grade.FnvX : grade.FnvN;
-  const Fnt = grade.Fnt;
+  const gs = boltGradeStress(grade, d);
+  const Fnv = bc.threads==="x" ? gs.FnvX : gs.FnvN;
+  const Fnt = gs.Fnt;
   const demandShear = parseFloat(bc.demandShear);
   const demandTension = parseFloat(bc.demandTension);
 
@@ -3576,7 +3591,11 @@ function updateBoltResults(){
   /* Pull-through in tension: block shear of the connected material on a cylinder around the washer (or nut),
      AISC 360 §J4.2 — lower of shear yielding and shear rupture. */
   const Fy = baseGrade ? (baseGrade.Fy!=null ? baseGrade.Fy : parseFloat(bc.baseFy)) : NaN;
-  const Dp = bc.bearOn==="custom" ? parseFloat(bc.bearDia) : (bc.bearOn==="nut" ? BOLT_NUT_FLATS : BOLT_WASHER_OD)[bc.diam];
+  const Dp = bc.bearOn==="custom" ? parseFloat(bc.bearDia)
+    : (bc.bearOn==="nut" ? (grade.sae ? SAE_NUT_FLATS : BOLT_NUT_FLATS) : (grade.sae ? SAE_WASHER_OD : BOLT_WASHER_OD))[bc.diam];
+  const DpSrc = bc.bearOn==="custom" ? "custom diameter"
+    : bc.bearOn==="nut" ? (grade.sae ? "finished hex nut / cap screw head, across flats" : "heavy hex nut / head, across flats")
+    : (grade.sae ? "SAE flat washer OD" : "F436 washer OD");
   const hasPull = t>0 && Fu>0 && Dp>0;
   let pull = null;
   if(hasPull){
@@ -3629,11 +3648,12 @@ function updateBoltResults(){
     </div>
     ${hasShearDemand?`<div class="load-total">Shear demand/capacity ratio (vs. governing of bolt shear${hasBearing?' &amp; bearing':''}) = ${dcShear.toFixed(2)}${dcShear>1?' — exceeds capacity':' — OK'}.</div>`:''}
     ${hasTensionDemand?`<div class="load-total">Tension demand/capacity ratio (vs. governing of bolt tension${pull?' &amp; pull-through':''}) = ${dcTension.toFixed(2)}${dcTension>1?' — exceeds capacity':' — OK'}.</div>`:''}
-    ${pull?`<div class="load-total">Pull-through per bolt: A<sub>v</sub> = π × ${+Dp.toFixed(4)} in × ${t} in = ${pull.Av.toFixed(3)} in²; ${Fy>0?`shear yielding ${pull.yieldS.toFixed(2)} kip, `:''}shear rupture ${pull.rupture.toFixed(2)} kip — ${Fy>0?`${pull.mode} governs`:'enter F<sub>y</sub> to also check shear yielding'}.</div>
+    ${pull?`<div class="load-total">Pull-through per bolt: A<sub>v</sub> = π × ${+Dp.toFixed(4)} in (${DpSrc}) × ${t} in = ${pull.Av.toFixed(3)} in²; ${Fy>0?`shear yielding ${pull.yieldS.toFixed(2)} kip, `:''}shear rupture ${pull.rupture.toFixed(2)} kip — ${Fy>0?`${pull.mode} governs`:'enter F<sub>y</sub> to also check shear yielding'}.</div>
     <div class="load-total" style="color:var(--danger);">⚠ Plate bending and prying are not checked. Thin material in tension often bends well before it punches through — verify it separately for your geometry (AISC Manual Part 9).</div>`:''}
     ${combinedHTML}
     ${govDc?`<div class="load-total">Factor of safety = available strength / applied load = ${(govDc[0]>0?1/govDc[0]:Infinity).toFixed(2)} (governed by ${govDc[1]}).</div>`:''}
-    <div class="load-total">Bolt area A<sub>b</sub> = ${Ab.toFixed(3)} in². F<sub>nv</sub> = ${Fnv} ksi, F<sub>nt</sub> = ${Fnt} ksi (Table J3.2). ${methodLabel}.</div>
+    <div class="load-total">Bolt area A<sub>b</sub> = ${Ab.toFixed(3)} in². F<sub>nv</sub> = ${Fnv} ksi, F<sub>nt</sub> = ${Fnt} ksi (Table J3.2${grade.sae?`, threaded parts: F<sub>u</sub> = ${gs.Fu} ksi, F<sub>nt</sub> = 0.75F<sub>u</sub>, F<sub>nv</sub> = ${bc.threads==="x"?'0.563':'0.450'}F<sub>u</sub>`:''}). ${methodLabel}.</div>
+    ${grade.sae?`<div class="load-total" style="color:var(--danger);">⚠ SAE J429 is an automotive/industrial spec, not one of the ASTM structural bolt or rod specs listed in AISC 360 §A3.3/A3.4 — confirm it is acceptable for the application. Bolts are treated as snug-tight (no slip-critical check). Pull-through uses SAE washer and finished hex nut / cap screw head sizes. SAE washers are much thinner than F436 hardened washers and may not spread the load over their full diameter — consider the nut/head option or a custom diameter for thin, soft material.</div>`:''}
     <div class="load-total line2">Formulas — Shear: R<sub>n</sub> = F<sub>nv</sub>·A<sub>b</sub> per shear plane. Tension: R<sub>n</sub> = F<sub>nt</sub>·A<sub>b</sub>.${pull?' Pull-through (§J4.2): R<sub>n</sub> = 0.60F<sub>y</sub>A<sub>v</sub> (φ = 1.00, Ω = 1.50) or 0.60F<sub>u</sub>A<sub>v</sub> (φ = 0.75, Ω = 2.00), A<sub>v</sub> = πD·t.':''}${hasBearing?' Bearing: R<sub>n</sub> = min(1.2L<sub>c</sub>tF<sub>u</sub>, 2.4dtF<sub>u</sub>) (§J3.10).':''}</div>`;
 }
 
