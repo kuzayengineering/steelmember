@@ -3271,7 +3271,7 @@ function weldDiagramSVG(wc){
     ${arc}
     <text x="${th<20?tx+r+6:tx+lblR*Math.cos(lblA)}" y="${th<20?ty+20:ty-lblR*Math.sin(lblA)+4}" class="force-label">θ = ${+th.toFixed(1)}°</text>
     <line class="force-stroke" x1="${tx}" y1="${ty}" x2="${hx}" y2="${hy}" stroke-width="3" marker-end="url(#wcForce)"/>
-    <text x="${hx+8}" y="${c>0.3?hy-8:hy+10}" class="force-label">P</text>
+    <text x="${hx+10}" y="${th<20?hy-8:hy+10}" class="force-label">P</text>
     <text x="${(px0+px1)/2}" y="${h-12}" text-anchor="middle" class="dim-label">${nW} weld${nW===1?'':'s'}${nW>2?' (2 shown)':''} · factor 1.0 + 0.5·sin<tspan baseline-shift="super" font-size="9">1.5</tspan>θ = ${kds.toFixed(3)}</text>`;
 
   return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">
