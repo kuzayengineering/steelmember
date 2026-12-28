@@ -146,6 +146,10 @@ td.nm{font-weight:500;color:var(--steel-dark);}
 .beam-diagram-card .dim-fill{fill:var(--ink-soft);}
 .beam-diagram-card .load-label{fill:var(--steel-dark);font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;}
 .beam-diagram-card .dim-label{fill:var(--ink-soft);font-family:'IBM Plex Mono',monospace;font-size:12px;}
+.beam-diagram-card .force-stroke{stroke:var(--danger);fill:none;}
+.beam-diagram-card .force-fill{fill:var(--danger);}
+.beam-diagram-card .force-label{fill:var(--danger);font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:600;}
+.beam-diagram-card .weld-hatch{fill:url(#wcHatch);stroke:var(--steel);stroke-width:1.2;}
 
 .calc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px;margin-bottom:8px;}
 .calc-col .subhead{font-family:'Space Grotesk';font-weight:600;font-size:14px;margin:0 0 12px;color:var(--steel-dark);}
@@ -3217,17 +3221,67 @@ const WELD_SIZES = [
 const WELD_ELECTRODES = ["60","70","80","90","100","110"];
 
 function weldDiagramSVG(wc){
-  const w=640, h=180;
+  const w=680, h=262;
   const size = Math.max(0.0625, parseFloat(wc.size)||0.3125);
-  const legPx = 14 + size*40;
-  const plateY = 80, plateH = 46;
+  const sizeTxt = WELD_SIZES.find(s=>s[0]===wc.size)?.[1] || size.toFixed(3)+'"';
+  let th = parseFloat(wc.angle); if(!isFinite(th)) th = 0; th = Math.max(0, Math.min(90, th));
+  const t = th*Math.PI/180, c = Math.cos(t), sn = Math.sin(t);
+  const kds = 1 + 0.5*Math.pow(sn, 1.5);
+  const nW = Math.max(1, parseInt(wc.numWelds)||1);
+
+  /* Section A–A, cut perpendicular to the weld (left panel), viewed looking back along the weld:
+     plan "up" (across the weld) reads to the right, and the along-weld component points toward the viewer. */
+  const legPx = 10 + size*32, by = 168, bh = 30, ly = by-34, lx0s = 95, lx1s = 235;
+  const fillet = x=>{ const d = x>lx0s ? 1 : -1;
+    return `<polygon class="udl-fill" points="${x},${by} ${x+d*legPx},${by} ${x},${by-legPx}"/>
+      <polygon class="steel-stroke" points="${x},${by} ${x+d*legPx},${by} ${x},${by-legPx}" stroke-width="1.5"/>`; };
+  const midS = (lx0s+lx1s)/2;
+  const secTrans = sn>0.03 ? `<line class="force-stroke" x1="${midS+16}" y1="${ly+17}" x2="${midS+16+22+40*sn}" y2="${ly+17}" stroke-width="2.5" marker-end="url(#wcForce)"/>
+      <text x="${midS+60}" y="${ly-10}" text-anchor="middle" class="force-label">P·sin θ</text>` : '';
+  const secLong = c>0.03 ? `<circle class="force-stroke" cx="${midS-30}" cy="${ly+17}" r="9" stroke-width="2"/>
+      <circle class="force-fill" cx="${midS-30}" cy="${ly+17}" r="3"/>
+      <text x="${midS-30}" y="${ly-10}" text-anchor="middle" class="force-label">P·cos θ</text>` : '';
+  const section = `
+    <text x="165" y="22" text-anchor="middle" class="dim-label">SECTION A–A</text>
+    <rect class="steel-stroke" x="30" y="${by}" width="270" height="${bh}" stroke-width="3"/>
+    <rect class="steel-stroke" x="${lx0s}" y="${ly}" width="${lx1s-lx0s}" height="34" stroke-width="3"/>
+    ${fillet(lx1s)}${nW>=2?fillet(lx0s):''}
+    <text x="${lx1s+legPx+6}" y="${by-legPx-4}" class="load-label">w = ${sizeTxt}</text>
+    ${secLong}${secTrans}
+    ${c>0.03?`<text x="165" y="${h-12}" text-anchor="middle" class="dim-label">⊙ = along weld (toward viewer)</text>`:''}`;
+
+  /* Plan view (right panel): weld axis horizontal, load P drawn at θ from it */
+  const px0=360, px1=670, lx0=380, lx1=600, ly0=78, ly1=176, wx0=420, wx1=580;
+  const tx=400, ty=150, L=92, r=40;
+  const hx=tx+L*c, hy=ty-L*sn;
+  const arc = th>0.5 ? `<path class="force-stroke" d="M${tx+r},${ty} A${r},${r} 0 0 0 ${tx+r*c},${ty-r*sn}" stroke-width="1.5"/>` : '';
+  const lblA = t/2, lblR = r+16;
+  const topWeld = nW>=2 ? `<rect class="weld-hatch" x="${wx0}" y="${ly0-8}" width="${wx1-wx0}" height="8"/>` : '';
+  const plan = `
+    <text x="${(px0+px1)/2}" y="22" text-anchor="middle" class="dim-label">PLAN</text>
+    <rect class="dim-stroke" x="${px0}" y="40" width="${px1-px0}" height="186" stroke-width="1.5"/>
+    <rect class="steel-stroke" x="${lx0}" y="${ly0}" width="${lx1-lx0}" height="${ly1-ly0}" stroke-width="3"/>
+    <rect class="weld-hatch" x="${wx0}" y="${ly1}" width="${wx1-wx0}" height="8"/>
+    ${topWeld}
+    <line class="dim-stroke" x1="${wx0}" y1="204" x2="${wx1}" y2="204" stroke-width="1" marker-start="url(#wcDim)" marker-end="url(#wcDim)"/>
+    <text x="${(wx0+wx1)/2}" y="219" text-anchor="middle" class="dim-label">L (weld axis)</text>
+    <line class="dim-stroke" x1="560" y1="34" x2="560" y2="232" stroke-width="1" stroke-dasharray="10 4 2 4"/>
+    <text x="566" y="50" class="dim-label">A</text><text x="566" y="230" class="dim-label">A</text>
+    <line class="dim-stroke" x1="${tx}" y1="${ty}" x2="${tx+130}" y2="${ty}" stroke-width="1" stroke-dasharray="4 4"/>
+    ${arc}
+    <text x="${th<20?tx+r+6:tx+lblR*Math.cos(lblA)}" y="${th<20?ty+20:ty-lblR*Math.sin(lblA)+4}" class="force-label">θ = ${+th.toFixed(1)}°</text>
+    <line class="force-stroke" x1="${tx}" y1="${ty}" x2="${hx}" y2="${hy}" stroke-width="3" marker-end="url(#wcForce)"/>
+    <text x="${hx+8}" y="${c>0.3?hy-8:hy+10}" class="force-label">P</text>
+    <text x="${(px0+px1)/2}" y="${h-12}" text-anchor="middle" class="dim-label">${nW} weld${nW===1?'':'s'}${nW>2?' (2 shown)':''} · factor 1.0 + 0.5·sin<tspan baseline-shift="super" font-size="9">1.5</tspan>θ = ${kds.toFixed(3)}</text>`;
+
   return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">
-    <rect class="steel-stroke" x="60" y="${plateY-plateH}" width="220" height="${plateH}" stroke-width="3"/>
-    <rect class="steel-stroke" x="280" y="${plateY}" width="220" height="${plateH}" stroke-width="3"/>
-    <polygon class="udl-fill" points="280,${plateY} ${280+legPx},${plateY} 280,${plateY-legPx}"/>
-    <polygon class="steel-stroke" points="280,${plateY} ${280+legPx},${plateY} 280,${plateY-legPx}" stroke-width="1.5"/>
-    <text x="${280+legPx+10}" y="${plateY-legPx*0.4}" class="load-label">w = ${WELD_SIZES.find(s=>s[0]===wc.size)?.[1] || size.toFixed(3)+'"'}</text>
-    <text x="320" y="${plateY+plateH+26}" class="dim-label">Fillet weld, E${wc.fexx}XX electrode — load at ${wc.angle||0}° to weld axis</text>
+    <defs>
+      <marker id="wcForce" markerWidth="10" markerHeight="10" refX="9" refY="5" markerUnits="userSpaceOnUse" orient="auto"><path class="force-fill" d="M0,0 L0,10 L10,5 Z"/></marker>
+      <marker id="wcDim" markerWidth="8" markerHeight="8" refX="8" refY="4" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path class="dim-fill" d="M0,0 L0,8 L8,4 Z"/></marker>
+      <pattern id="wcHatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" class="steel-stroke" stroke-width="2"/></pattern>
+    </defs>
+    ${section}
+    ${plan}
   </svg>`;
 }
 
@@ -3252,7 +3306,7 @@ function renderWeldCalc(){
         </div>
         <div class="field"><label>Length per weld, L (in)</label><input id="wcLength" type="number" step="any" min="0" placeholder="0"></div>
         <div class="field"><label>Number of welds, n</label><input id="wcNum" type="number" step="1" min="1" value="${wc.numWelds}"></div>
-        <div class="field"><label>Load angle, θ (deg from weld axis)</label><input id="wcAngle" type="number" step="any" min="0" max="90" value="${wc.angle}"></div>
+        <div class="field"><label>Load angle, θ (deg from weld axis: 0° = along weld, 90° = across)</label><input id="wcAngle" type="number" step="any" min="0" max="90" value="${wc.angle}"></div>
       </div>
       <div class="calc-col">
         <div class="subhead">Electrode &amp; Demand</div>
@@ -3295,7 +3349,7 @@ function wireWeldCalc(){
   baseFu.value = state.weldCalc.baseFu;
   size.onchange = ()=>{ state.weldCalc.size = size.value; redrawWeldDiagram(); updateWeldResults(); };
   length.oninput = ()=>{ state.weldCalc.length = length.value; updateWeldResults(); };
-  num.oninput = ()=>{ state.weldCalc.numWelds = num.value; updateWeldResults(); };
+  num.oninput = ()=>{ state.weldCalc.numWelds = num.value; redrawWeldDiagram(); updateWeldResults(); };
   angle.oninput = ()=>{ state.weldCalc.angle = angle.value; redrawWeldDiagram(); updateWeldResults(); };
   fexx.onchange = ()=>{ state.weldCalc.fexx = fexx.value; redrawWeldDiagram(); updateWeldResults(); };
   demand.oninput = ()=>{ state.weldCalc.demand = demand.value; updateWeldResults(); };
